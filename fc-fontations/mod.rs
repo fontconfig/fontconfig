@@ -37,6 +37,7 @@ mod pcf;
 mod postscript;
 mod style_consts;
 mod type1;
+mod winfnt;
 #[cfg(have_woff)]
 mod woff;
 mod zapf;
@@ -243,6 +244,11 @@ unsafe fn add_patterns_from_bytes(
         return unsafe {
             add_patterns_or_destroy(font_set, bdf::build_pattern_for_bdf(bytes, font_path))
         };
+    }
+
+    if winfnt::is_winfnt(bytes) {
+        return winfnt::build_patterns_for_winfnt(bytes, font_path)
+            .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
     }
 
     // Fontations does not natively understand WOFF/WOFF2 compressed files;
