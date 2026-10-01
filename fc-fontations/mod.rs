@@ -23,6 +23,7 @@
  */
 
 mod attributes;
+mod bdf;
 mod bitmap;
 mod capabilities;
 mod charset;
@@ -236,6 +237,12 @@ unsafe fn add_patterns_from_bytes(
     if pcf::is_pcf(bytes) {
         return pcf::build_patterns_for_pcf(bytes, font_path)
             .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
+    }
+
+    if bdf::is_bdf(bytes) {
+        return unsafe {
+            add_patterns_or_destroy(font_set, bdf::build_pattern_for_bdf(bytes, font_path))
+        };
     }
 
     // Fontations does not natively understand WOFF/WOFF2 compressed files;
