@@ -131,6 +131,10 @@ fn fc_size_from_os2(font_ref: &FontRef) -> Option<(f64, f64)> {
     })
 }
 
+pub(crate) fn spacing_from_advances(advances: impl Iterator<Item = (u32, f32)>) -> Option<i32> {
+    AttributesToPattern::spacing_from_advances(advances)
+}
+
 struct AttributesToPattern<'a> {
     weight_from_os2: Option<f64>,
     width_from_os2: Option<f64>,
