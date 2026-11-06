@@ -887,7 +887,8 @@ FcFontSetSortDestroy (FcFontSet *fs);
 typedef struct _FcSortedFontSet FcSortedFontSet;
 
 FcPublic FcSortedFontSet *
-FcSortedFontSetCreate (FcFontSet **sets,
+FcSortedFontSetCreate (FcConfig   *config,
+                       FcFontSet **sets,
                        int         nsets,
                        FcPattern  *p);
 

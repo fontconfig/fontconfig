@@ -130,10 +130,12 @@ The FcFontSet returned by FcFontSetSort is destroyed by calling FcFontSetDestroy
 
 @RET@           FcSortedFontSet *
 @FUNC@          FcSortedFontSetCreate
-@TYPE1@         FcFontSet **                    @ARG1@          sets
-@TYPE2@         int%                            @ARG2@          nsets
-@TYPE3@         FcPattern *                     @ARG3@          pattern
+@TYPE1@         FcConfig *                      @ARG1@          config
+@TYPE1@         FcFontSet **                    @ARG2@          sets
+@TYPE2@         int%                            @ARG3@          nsets
+@TYPE3@         FcPattern *                     @ARG4@          pattern
 @PURPOSE@       Create an incremental sorted font set
+@SINCE@         2.19.0
 @DESC@
 Scores all fonts from <parameter>sets</parameter> against
 <parameter>pattern</parameter> and prepares an internal heap structure
@@ -159,6 +161,7 @@ The returned FcSortedFontSet must be destroyed with
 @FUNC@          FcSortedFontSetDestroy
 @TYPE1@         FcSortedFontSet *               @ARG1@          sset
 @PURPOSE@       Destroy a sorted font set
+@SINCE@         2.19.0
 @DESC@
 Destroys <parameter>sset</parameter> and frees associated resources.
 @@
@@ -174,6 +177,10 @@ Returns the font pattern at position <parameter>pos</parameter> in the
 sorted order (0 is the best match).  The sort is performed incrementally:
 only as many fonts as needed are extracted from the internal heap, so
 requesting only the first few positions is efficient.
+    </para><para>
+Note that due to the incremental sorting that is performed by this function,
+FcSortedFontSetMatch is not MT-safe. Only one thread at a time may use a
+FcSortedFontSet struct.
     </para><para>
 The returned FcPattern is owned by <parameter>sset</parameter> and
 must not be modified or destroyed by the caller.  It remains valid

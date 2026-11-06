@@ -47,7 +47,7 @@ test_correctness (FcPattern *pat)
 	return 0;
     }
 
-    sset = FcSortedFontSetCreate (sets, nsets, pat);
+    sset = FcSortedFontSetCreate (NULL, sets, nsets, pat);
     if (!sset) {
 	fprintf (stderr, "FcSortedFontSetCreate returned NULL\n");
 	FcFontSetSortDestroy (sorted);
@@ -133,7 +133,7 @@ test_performance (FcPattern *pat, int npositions)
     t1 = now_ns();
 
     for (i = 0; i < 100; i++) {
-	FcSortedFontSet *sset = FcSortedFontSetCreate (sets, nsets, pat);
+	FcSortedFontSet *sset = FcSortedFontSetCreate (NULL, sets, nsets, pat);
 	if (sset) {
 	    int j;
 	    for (j = 0; j < npositions; j++)

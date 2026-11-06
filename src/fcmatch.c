@@ -432,12 +432,10 @@ FcObjectToMatcher (FcObject object,
     return _FcMatchers + object;
 }
 
-static inline uint32_t
+static inline float
 FcDoubleToScore (double v)
 {
-    if (v >= (double)UINT32_MAX)
-	return UINT32_MAX;
-    return (uint32_t)(v + 0.5);
+    return (float) v;
 }
 
 static FcBool
@@ -446,7 +444,7 @@ FcCompareValueList (FcObject         object,
                     FcValueListPtr   v1orig, /* pattern */
                     FcValueListPtr   v2orig, /* target */
                     FcValue         *bestValue,
-                    uint32_t        *value,
+                    float           *value,
                     int             *n,
                     FcResult        *result)
 {
@@ -531,7 +529,17 @@ typedef struct
 
 typedef struct
 {
-    FcHashTable *family_hash;
+    FcObject       object;
+    const FcMatcher *match;
+    FcValueListPtr values;
+} FcComparePlanEntry;
+
+typedef struct
+{
+    FcHashTable       *family_hash;
+    FcComparePlanEntry plan[PRI_END];
+    int                nplan;
+    FcBool             has_generic_family;
 } FcCompareData;
 
 static void
@@ -585,6 +593,29 @@ FcCompareDataInit (FcPattern     *pat,
     }
 
     data->family_hash = table;
+
+    data->nplan = 0;
+    data->has_generic_family = FcFalse;
+    for (i = 0; i < pat->num; i++) {
+	FcPatternElt *pe = &FcPatternElts (pat)[i];
+	const FcMatcher *match;
+
+	if (pe->object == FC_GENERIC_FAMILY_OBJECT)
+	    data->has_generic_family = FcTrue;
+
+	if (pe->object == FC_FAMILY_OBJECT)
+	    continue;
+
+	match = FcObjectToMatcher (pe->object, FcFalse);
+	if (!match)
+	    continue;
+
+	data->plan[data->nplan].object = pe->object;
+	data->plan[data->nplan].match = match;
+	data->plan[data->nplan].values = FcPatternEltValues (pe);
+	data->nplan++;
+    }
+
     return FcTrue;
 }
 
@@ -593,7 +624,7 @@ FcCompareFamilies (FcPattern     *pat,
                    FcValueListPtr v1orig,
                    FcPattern     *fnt,
                    FcValueListPtr v2orig,
-                   uint32_t      *value,
+                   float         *value,
                    FcResult      *result,
                    FcHashTable   *table)
 {
@@ -642,7 +673,7 @@ FcCompareFamilies (FcPattern     *pat,
 static FcBool
 FcCompareGenericFamilyBackfill (FcValueListPtr query, /* pattern genericfamily */
                                 FcPattern     *fnt,
-                                uint32_t      *value,
+                                float         *value,
                                 FcResult      *result)
 {
     const FcMatcher      *match = FcObjectToMatcher (FC_GENERIC_FAMILY_OBJECT, FcFalse);
@@ -670,60 +701,46 @@ FcCompareGenericFamilyBackfill (FcValueListPtr query, /* pattern genericfamily *
 static FcBool
 FcCompare (FcPattern     *pat,
            FcPattern     *fnt,
-           uint32_t      *value,
+           float         *value,
            FcResult      *result,
            FcCompareData *data)
 {
-    int i, i1, i2;
+    int i;
 
     for (i = 0; i < PRI_END; i++)
 	value[i] = 0;
 
-    i1 = 0;
-    i2 = 0;
-    while (i1 < pat->num && i2 < fnt->num) {
-	FcPatternElt *elt_i1 = &FcPatternElts (pat)[i1];
-	FcPatternElt *elt_i2 = &FcPatternElts (fnt)[i2];
-
-	i = FcObjectCompare (elt_i1->object, elt_i2->object);
-	if (i > 0)
-	    i2++;
-	else if (i < 0)
-	    i1++;
-	else if (elt_i1->object == FC_FAMILY_OBJECT && data->family_hash) {
-	    if (!FcCompareFamilies (pat, FcPatternEltValues (elt_i1),
-	                            fnt, FcPatternEltValues (elt_i2),
+    /* Family uses the precomputed hash table */
+    {
+	FcPatternElt *fnt_elt = FcPatternObjectFindElt (fnt, FC_FAMILY_OBJECT);
+	if (fnt_elt && data->family_hash) {
+	    FcPatternElt *pat_elt = FcPatternObjectFindElt (pat, FC_FAMILY_OBJECT);
+	    if (pat_elt &&
+	        !FcCompareFamilies (pat, FcPatternEltValues (pat_elt),
+	                            fnt, FcPatternEltValues (fnt_elt),
 	                            value, result,
 	                            data->family_hash))
 		return FcFalse;
-	    i1++;
-	    i2++;
-	} else {
-	    const FcMatcher *match = FcObjectToMatcher (elt_i1->object, FcFalse);
-	    if (!FcCompareValueList (elt_i1->object, match,
-	                             FcPatternEltValues (elt_i1),
-	                             FcPatternEltValues (elt_i2),
-	                             NULL, value, NULL, result))
-		return FcFalse;
-	    i1++;
-	    i2++;
 	}
     }
 
-    /*
-     * genericfamily is derivable from the family name, so reconstruct it
-     * for fonts loaded from caches that predate the object rather than
-     * leaving it unscored (issue #562).  This is done outside the
-     * merge-join because the loop can exit before reaching a trailing
-     * query object that the font lacks.
-     * NOTE: when missing-object vs not-matched scoring is unified, this
-     * reconstruction must run before the missing-object policy so
-     * derivable objects are treated as present, not absent.
-     */
-    {
-	FcPatternElt *q_gf = FcPatternObjectFindElt (pat, FC_GENERIC_FAMILY_OBJECT);
+    /* Walk the precomputed plan for all other scorable elements */
+    for (i = 0; i < data->nplan; i++) {
+	FcPatternElt *fnt_elt = FcPatternObjectFindElt (fnt, data->plan[i].object);
+	if (!fnt_elt)
+	    continue;
+	if (!FcCompareValueList (data->plan[i].object, data->plan[i].match,
+	                         data->plan[i].values,
+	                         FcPatternEltValues (fnt_elt),
+	                         NULL, value, NULL, result))
+	    return FcFalse;
+    }
 
-	if (q_gf && !FcPatternObjectFindElt (fnt, FC_GENERIC_FAMILY_OBJECT) &&
+    /* Backfill genericfamily for old caches (issue #562) */
+    if (data->has_generic_family &&
+        !FcPatternObjectFindElt (fnt, FC_GENERIC_FAMILY_OBJECT)) {
+	FcPatternElt *q_gf = FcPatternObjectFindElt (pat, FC_GENERIC_FAMILY_OBJECT);
+	if (q_gf &&
 	    !FcCompareGenericFamilyBackfill (FcPatternEltValues (q_gf),
 	                                     fnt, value, result))
 	    return FcFalse;
@@ -916,7 +933,7 @@ FcFontSetMatchInternal (FcFontSet **sets,
                         FcPattern  *p,
                         FcResult   *result)
 {
-    uint32_t            score[PRI_END], bestscore[PRI_END];
+    float               score[PRI_END], bestscore[PRI_END];
     int                 f;
     FcFontSet          *s;
     FcPattern          *best, *pat = NULL;
@@ -952,7 +969,7 @@ FcFontSetMatchInternal (FcFontSet **sets,
 	    if (FcDebug() & FC_DBG_MATCHV) {
 		printf ("Score");
 		for (i = 0; i < PRI_END; i++) {
-		    printf (" %u", score[i]);
+		    printf (" %f", score[i]);
 		}
 		printf ("\n");
 	    }
@@ -1010,7 +1027,7 @@ FcFontSetMatchInternal (FcFontSet **sets,
     if (FcDebug() & FC_DBG_MATCH) {
 	printf ("Best score");
 	for (i = 0; i < PRI_END; i++)
-	    printf (" %u", bestscore[i]);
+	    printf (" %f", bestscore[i]);
 	printf ("\n");
 	FcPatternPrint (pat);
     }
@@ -1125,7 +1142,7 @@ FcFontMatch (FcConfig  *config,
 
 typedef struct _FcSortNode {
     FcPattern *pattern;
-    uint32_t   score[PRI_END];
+    float score[PRI_END];
 } FcSortNode;
 
 static int
@@ -1133,9 +1150,9 @@ FcSortCompare (const void *aa, const void *ab)
 {
     FcSortNode *a = *(FcSortNode **)aa;
     FcSortNode *b = *(FcSortNode **)ab;
-    uint32_t   *as = &a->score[0];
-    uint32_t   *bs = &b->score[0];
-    uint32_t    ad = 0, bd = 0;
+    float      *as = &a->score[0];
+    float      *bs = &b->score[0];
+    float      ad = 0, bd = 0;
     int         i;
 
     i = PRI_END;
@@ -1176,9 +1193,9 @@ struct _FcSortedFontSet {
 static int
 FcSortNodeCompare (FcSortNode *a, FcSortNode *b)
 {
-    uint32_t *as = &a->score[0];
-    uint32_t *bs = &b->score[0];
-    uint32_t  ad = 0, bd = 0;
+    float *as = &a->score[0];
+    float *bs = &b->score[0];
+    float  ad = 0, bd = 0;
     int       i;
 
     i = PRI_END;
@@ -1237,7 +1254,8 @@ FcHeapExtractMin (FcSortNode **heap, int *size)
 }
 
 FcSortedFontSet *
-FcSortedFontSetCreate (FcFontSet **sets,
+FcSortedFontSetCreate (FcConfig   *config,
+                       FcFontSet **sets,
                        int         nsets,
                        FcPattern  *p)
 {
@@ -1288,6 +1306,10 @@ FcSortedFontSetCreate (FcFontSet **sets,
 	return NULL;
     }
 
+    if (!config)
+	config = FcConfigGetCurrent();
+    FcConfigReference (config);
+
     newp = nodes;
     nodep = nodeps;
     for (set = 0; set < nsets; set++) {
@@ -1302,11 +1324,16 @@ FcSortedFontSetCreate (FcFontSet **sets,
 		free (nodes);
 		return NULL;
 	    }
+            if (config->prefer_app_fonts && s != config->fonts[FcSetApplication]) {
+                newp->score[PRI_ORDER] += 1000;
+            }
 	    *nodep = newp;
 	    newp++;
 	    nodep++;
 	}
     }
+
+    FcConfigDestroy (config);
 
     FcCompareDataClear (&data);
 
@@ -1370,13 +1397,20 @@ FcSortedFontSetCreate (FcFontSet **sets,
     sset->nnodes = nnodes;
     sset->heap_size = nnodes;
 
+    for (i = 0; i < sset->nnodes; i++)
+        FcPatternReference (sset->nodeps[i]->pattern);
+
     return sset;
 }
 
 void
 FcSortedFontSetDestroy (FcSortedFontSet *sset)
 {
+    int i;
+
     if (sset) {
+        for (i = 0; i < sset->nnodes; i++)
+            FcPatternDestroy (sset->nodeps[i]->pattern);
 	free (sset->nodes);
 	free (sset);
     }
@@ -1565,7 +1599,7 @@ FcFontSetSort (FcConfig   *config,
 	    if (FcDebug() & FC_DBG_MATCHV) {
 		printf ("Score");
 		for (i = 0; i < PRI_END; i++) {
-		    printf (" %u", newp->score[i]);
+		    printf (" %f", newp->score[i]);
 		}
 		printf ("\n");
 	    }
