@@ -1133,8 +1133,10 @@ FcSortCompare (const void *aa, const void *ab)
     i = PRI_END;
     while (i-- && (ad = *as++) == (bd = *bs++))
 	;
-    return ad < bd ? -1 : ad > bd ? 1
-                                  : 0;
+    if (ad < bd) return -1;
+    if (ad > bd) return 1;
+    return a < b ? -1 : a > b ? 1
+                               : 0;
 }
 
 static FcBool
