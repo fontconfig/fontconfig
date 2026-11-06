@@ -432,13 +432,21 @@ FcObjectToMatcher (FcObject object,
     return _FcMatchers + object;
 }
 
+static inline uint32_t
+FcDoubleToScore (double v)
+{
+    if (v >= (double)UINT32_MAX)
+	return UINT32_MAX;
+    return (uint32_t)(v + 0.5);
+}
+
 static FcBool
 FcCompareValueList (FcObject         object,
                     const FcMatcher *match,
                     FcValueListPtr   v1orig, /* pattern */
                     FcValueListPtr   v2orig, /* target */
                     FcValue         *bestValue,
-                    double          *value,
+                    uint32_t        *value,
                     int             *n,
                     FcResult        *result)
 {
@@ -499,10 +507,10 @@ done:
     }
     if (value) {
 	if (weak == strong)
-	    value[strong] += best;
+	    value[strong] += FcDoubleToScore (best);
 	else {
-	    value[weak] += bestWeak;
-	    value[strong] += bestStrong;
+	    value[weak] += FcDoubleToScore (bestWeak);
+	    value[strong] += FcDoubleToScore (bestStrong);
 	}
     }
     if (n)
@@ -585,7 +593,7 @@ FcCompareFamilies (FcPattern     *pat,
                    FcValueListPtr v1orig,
                    FcPattern     *fnt,
                    FcValueListPtr v2orig,
-                   double        *value,
+                   uint32_t      *value,
                    FcResult      *result,
                    FcHashTable   *table)
 {
@@ -617,8 +625,8 @@ FcCompareFamilies (FcPattern     *pat,
 	printf ("\n");
     }
 
-    value[PRI_FAMILY_STRONG] = strong_value;
-    value[PRI_FAMILY_WEAK] = weak_value;
+    value[PRI_FAMILY_STRONG] = FcDoubleToScore (strong_value);
+    value[PRI_FAMILY_WEAK] = FcDoubleToScore (weak_value);
 
     return FcTrue;
 }
@@ -634,7 +642,7 @@ FcCompareFamilies (FcPattern     *pat,
 static FcBool
 FcCompareGenericFamilyBackfill (FcValueListPtr query, /* pattern genericfamily */
                                 FcPattern     *fnt,
-                                double        *value,
+                                uint32_t      *value,
                                 FcResult      *result)
 {
     const FcMatcher      *match = FcObjectToMatcher (FC_GENERIC_FAMILY_OBJECT, FcFalse);
@@ -662,14 +670,14 @@ FcCompareGenericFamilyBackfill (FcValueListPtr query, /* pattern genericfamily *
 static FcBool
 FcCompare (FcPattern     *pat,
            FcPattern     *fnt,
-           double        *value,
+           uint32_t      *value,
            FcResult      *result,
            FcCompareData *data)
 {
     int i, i1, i2;
 
     for (i = 0; i < PRI_END; i++)
-	value[i] = 0.0;
+	value[i] = 0;
 
     i1 = 0;
     i2 = 0;
@@ -908,7 +916,7 @@ FcFontSetMatchInternal (FcFontSet **sets,
                         FcPattern  *p,
                         FcResult   *result)
 {
-    double              score[PRI_END], bestscore[PRI_END];
+    uint32_t            score[PRI_END], bestscore[PRI_END];
     int                 f;
     FcFontSet          *s;
     FcPattern          *best, *pat = NULL;
@@ -944,7 +952,7 @@ FcFontSetMatchInternal (FcFontSet **sets,
 	    if (FcDebug() & FC_DBG_MATCHV) {
 		printf ("Score");
 		for (i = 0; i < PRI_END; i++) {
-		    printf (" %g", score[i]);
+		    printf (" %u", score[i]);
 		}
 		printf ("\n");
 	    }
@@ -1002,7 +1010,7 @@ FcFontSetMatchInternal (FcFontSet **sets,
     if (FcDebug() & FC_DBG_MATCH) {
 	printf ("Best score");
 	for (i = 0; i < PRI_END; i++)
-	    printf (" %g", bestscore[i]);
+	    printf (" %u", bestscore[i]);
 	printf ("\n");
 	FcPatternPrint (pat);
     }
@@ -1117,7 +1125,7 @@ FcFontMatch (FcConfig  *config,
 
 typedef struct _FcSortNode {
     FcPattern *pattern;
-    double     score[PRI_END];
+    uint32_t   score[PRI_END];
 } FcSortNode;
 
 static int
@@ -1125,9 +1133,9 @@ FcSortCompare (const void *aa, const void *ab)
 {
     FcSortNode *a = *(FcSortNode **)aa;
     FcSortNode *b = *(FcSortNode **)ab;
-    double     *as = &a->score[0];
-    double     *bs = &b->score[0];
-    double      ad = 0, bd = 0;
+    uint32_t   *as = &a->score[0];
+    uint32_t   *bs = &b->score[0];
+    uint32_t    ad = 0, bd = 0;
     int         i;
 
     i = PRI_END;
@@ -1168,10 +1176,10 @@ struct _FcSortedFontSet {
 static int
 FcSortNodeCompare (FcSortNode *a, FcSortNode *b)
 {
-    double *as = &a->score[0];
-    double *bs = &b->score[0];
-    double  ad = 0, bd = 0;
-    int     i;
+    uint32_t *as = &a->score[0];
+    uint32_t *bs = &b->score[0];
+    uint32_t  ad = 0, bd = 0;
+    int       i;
 
     i = PRI_END;
     while (i-- && (ad = *as++) == (bd = *bs++))
@@ -1340,13 +1348,13 @@ FcSortedFontSetCreate (FcFontSet **sets,
 	    }
 	}
 	if (!satisfies)
-	    node->score[PRI_LANG] = 10000.0;
+	    node->score[PRI_LANG] = 10000;
     }
 
     /* Every remaining font in the heap does not contribute a new
      * language -- penalise them all without extracting. */
     for (f = 0; f < heap_size; f++)
-	nodeps[f]->score[PRI_LANG] = 10000.0;
+	nodeps[f]->score[PRI_LANG] = 10000;
 
     /* Rebuild the heap over all nodes with final scores. */
     FcHeapBuild (nodeps, nnodes);
@@ -1557,7 +1565,7 @@ FcFontSetSort (FcConfig   *config,
 	    if (FcDebug() & FC_DBG_MATCHV) {
 		printf ("Score");
 		for (i = 0; i < PRI_END; i++) {
-		    printf (" %g", newp->score[i]);
+		    printf (" %u", newp->score[i]);
 		}
 		printf ("\n");
 	    }
