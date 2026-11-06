@@ -1139,6 +1139,261 @@ FcSortCompare (const void *aa, const void *ab)
                                : 0;
 }
 
+/*
+ * FcSortedFontSet -- incremental font sorting via heapsort
+ *
+ * Instead of the two full qsorts in FcFontSetSort, we score every
+ * font once, run the language-satisfaction pass via a cheap heap
+ * (extract only until all pattern languages are claimed, then
+ * bulk-penalise the remainder), and rebuild a final min-heap in O(n).
+ *
+ * FcSortedFontSetMatch then extracts on demand: O(log n) per
+ * position, so fetching only the first few results is O(n) total
+ * instead of O(n log n).
+ *
+ * Layout of nodeps[]:
+ *   [0 .. heap_size-1]      min-heap of remaining (unsorted) nodes
+ *   [heap_size .. nnodes-1] extracted nodes in reverse order:
+ *     nodeps[nnodes-1] = best (pos 0)
+ *     nodeps[nnodes-2] = second best (pos 1)
+ *     ...
+ */
+struct _FcSortedFontSet {
+    FcSortNode   *nodes;
+    FcSortNode  **nodeps;
+    int           nnodes;
+    int           heap_size;
+};
+
+static int
+FcSortNodeCompare (FcSortNode *a, FcSortNode *b)
+{
+    double *as = &a->score[0];
+    double *bs = &b->score[0];
+    double  ad = 0, bd = 0;
+    int     i;
+
+    i = PRI_END;
+    while (i-- && (ad = *as++) == (bd = *bs++))
+	;
+    if (ad < bd) return -1;
+    if (ad > bd) return 1;
+    return a < b ? -1 : a > b ? 1
+                               : 0;
+}
+
+static void
+FcHeapSiftDown (FcSortNode **heap, int start, int size)
+{
+    int parent = start;
+
+    for (;;) {
+	int         child = 2 * parent + 1;
+	FcSortNode *tmp;
+
+	if (child >= size)
+	    break;
+	if (child + 1 < size &&
+	    FcSortNodeCompare (heap[child + 1], heap[child]) < 0)
+	    child++;
+	if (FcSortNodeCompare (heap[parent], heap[child]) <= 0)
+	    break;
+
+	tmp = heap[parent];
+	heap[parent] = heap[child];
+	heap[child] = tmp;
+	parent = child;
+    }
+}
+
+static void
+FcHeapBuild (FcSortNode **heap, int size)
+{
+    int i;
+
+    for (i = size / 2 - 1; i >= 0; i--)
+	FcHeapSiftDown (heap, i, size);
+}
+
+static FcSortNode *
+FcHeapExtractMin (FcSortNode **heap, int *size)
+{
+    FcSortNode *min = heap[0];
+
+    (*size)--;
+    heap[0] = heap[*size];
+    heap[*size] = min;
+    FcHeapSiftDown (heap, 0, *size);
+
+    return min;
+}
+
+FcSortedFontSet *
+FcSortedFontSetCreate (FcFontSet **sets,
+                       int         nsets,
+                       FcPattern  *p)
+{
+    FcSortedFontSet *sset;
+    FcSortNode      *nodes;
+    FcSortNode     **nodeps, **nodep;
+    int              nnodes;
+    FcSortNode      *newp;
+    int              set;
+    int              f;
+    int              i;
+    int              nPatternLang;
+    int              nSatisfied;
+    int              heap_size;
+    FcBool          *patternLangSat;
+    FcValue          patternLang;
+    FcCompareData    data;
+    FcResult         result;
+
+    assert (sets != NULL);
+    assert (p != NULL);
+
+    nnodes = 0;
+    for (set = 0; set < nsets; set++) {
+	FcFontSet *s = sets[set];
+	if (!s)
+	    continue;
+	nnodes += s->nfont;
+    }
+    if (!nnodes)
+	return NULL;
+
+    for (nPatternLang = 0;
+         FcPatternGet (p, FC_LANG, nPatternLang, &patternLang) == FcResultMatch;
+         nPatternLang++)
+	;
+
+    nodes = malloc (nnodes * sizeof (FcSortNode) +
+                    nnodes * sizeof (FcSortNode *) +
+                    nPatternLang * sizeof (FcBool));
+    if (!nodes)
+	return NULL;
+    nodeps = (FcSortNode **)(nodes + nnodes);
+    patternLangSat = (FcBool *)(nodeps + nnodes);
+
+    if (!FcCompareDataInit (p, &data)) {
+	free (nodes);
+	return NULL;
+    }
+
+    newp = nodes;
+    nodep = nodeps;
+    for (set = 0; set < nsets; set++) {
+	FcFontSet *s = sets[set];
+	if (!s)
+	    continue;
+	for (f = 0; f < s->nfont; f++) {
+	    newp->pattern = s->fonts[f];
+	    if (!FcCompare (p, newp->pattern, newp->score, &result, &data)) {
+                FcConfigDestroy (config);
+		FcCompareDataClear (&data);
+		free (nodes);
+		return NULL;
+	    }
+	    *nodep = newp;
+	    newp++;
+	    nodep++;
+	}
+    }
+
+    FcCompareDataClear (&data);
+
+    nnodes = newp - nodes;
+
+    /* Build a min-heap so we can extract fonts in score order
+     * for the language-satisfaction walk without a full sort. */
+    FcHeapBuild (nodeps, nnodes);
+
+    /* Language-satisfaction pass: extract fonts in score order
+     * and let each one claim the first unsatisfied pattern language
+     * it matches.  Penalise fonts that do not contribute any new
+     * language.  Stop extracting once every language is claimed. */
+    for (i = 0; i < nPatternLang; i++)
+	patternLangSat[i] = FcFalse;
+
+    heap_size = nnodes;
+    nSatisfied = 0;
+    while (heap_size > 0 && nSatisfied < nPatternLang) {
+	FcSortNode *node = FcHeapExtractMin (nodeps, &heap_size);
+	FcBool      satisfies = FcFalse;
+
+	if (node->score[PRI_LANG] < 2000) {
+	    for (i = 0; i < nPatternLang; i++) {
+		FcValue nodeLang;
+
+		if (!patternLangSat[i] &&
+		    FcPatternGet (p, FC_LANG, i, &patternLang) == FcResultMatch &&
+		    FcPatternGet (node->pattern, FC_LANG, 0, &nodeLang) == FcResultMatch) {
+		    FcValue matchValue;
+		    double  compare = FcCompareLang (&patternLang, &nodeLang, &matchValue);
+		    if (compare >= 0 && compare < 2) {
+			patternLangSat[i] = FcTrue;
+			satisfies = FcTrue;
+			nSatisfied++;
+			break;
+		    }
+		}
+	    }
+	}
+	if (!satisfies)
+	    node->score[PRI_LANG] = 10000.0;
+    }
+
+    /* Every remaining font in the heap does not contribute a new
+     * language -- penalise them all without extracting. */
+    for (f = 0; f < heap_size; f++)
+	nodeps[f]->score[PRI_LANG] = 10000.0;
+
+    /* Rebuild the heap over all nodes with final scores. */
+    FcHeapBuild (nodeps, nnodes);
+
+    sset = malloc (sizeof (FcSortedFontSet));
+    if (!sset) {
+	free (nodes);
+	return NULL;
+    }
+
+    sset->nodes = nodes;
+    sset->nodeps = nodeps;
+    sset->nnodes = nnodes;
+    sset->heap_size = nnodes;
+
+    return sset;
+}
+
+void
+FcSortedFontSetDestroy (FcSortedFontSet *sset)
+{
+    if (sset) {
+	free (sset->nodes);
+	free (sset);
+    }
+}
+
+FcPattern *
+FcSortedFontSetMatch (FcSortedFontSet *sset,
+                      int              pos)
+{
+    int sorted;
+
+    assert (sset != NULL);
+
+    if (pos < 0 || pos >= sset->nnodes)
+	return NULL;
+
+    sorted = sset->nnodes - sset->heap_size;
+    while (sorted <= pos) {
+	FcHeapExtractMin (sset->nodeps, &sset->heap_size);
+	sorted++;
+    }
+
+    return sset->nodeps[sset->nnodes - 1 - pos]->pattern;
+}
+
 static FcBool
 FcSortWalk (FcSortNode **n, int nnode, FcFontSet *fs, FcCharSet **csp, FcBool trim)
 {

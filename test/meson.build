@@ -77,6 +77,7 @@ if host_machine.system() != 'windows'
     # FIXME: ['test-migration.c'],
     ['test-bz106632.c', {'c_args': ['-DFONTFILE="@0@"'.format(join_paths(meson.current_source_dir(), '4x6.pcf'))]}],
     ['test-issue107.c'], # FIXME: fails on mingw
+    ['test-sorted-fontset.c', {'use-test-fonts': true}],
   ]
   tests_not_parallel += [
     # FIXME: this needs NotoSans-hinted.zip font downloaded and unpacked into test build directory! see run-test.sh
