@@ -492,7 +492,7 @@ def ensure_venv(skip_venv=False):
     # Install PyYAML if venv was just created
     if needs_setup:
         log(">>> Installing PyYAML in virtual environment")
-        if subprocess.run([str(venv_pip), "install", "PyYAML"]).returncode != 0:
+        if subprocess.run([str(venv_pip), "install", "--no-cache-dir", "PyYAML"]).returncode != 0:
             sys.exit("Error: PyYAML installation failed")
 
     # Activate venv and re-execute
@@ -598,7 +598,7 @@ Environment variables:
             if packages := config.get("common", {}).get("packages", []):
                 venv_pip = str(get_venv_paths(pathlib.Path.cwd() / ".venv")[2])
                 log(">>> Installing packages from build.yaml")
-                if subprocess.run([venv_pip, "install"] + packages).returncode != 0:
+                if subprocess.run([venv_pip, "install", "--no-cache-dir"] + packages).returncode != 0:
                     sys.exit("Error: Package installation failed")
         except FileNotFoundError:
             pass

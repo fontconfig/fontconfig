@@ -47,10 +47,10 @@ variables:
 # changing these will force rebuilding the associated image
 # Note: these tags have no meaning and are not tied to a particular
 # fontconfig version
-  ALPINE_TAG:    '2026-09-23.0-2f8d16169f34'
-  FEDORA_TAG:    '2026-09-23.0-471e738f1a35'
-  FREEBSD_TAG:   '2026-09-23.0-85ab2baaa4fa'
-  MSYS2_TAG:     '2026-09-23.0-a806a74fea9c'
+  ALPINE_TAG:    '2026-09-23.0-8dea16f359fe'
+  FEDORA_TAG:    '2026-09-23.0-01007953f453'
+  FREEBSD_TAG:   '2026-09-23.0-729c60f0e8e3'
+  MSYS2_TAG:     '2026-09-23.0-aa73d3d1be39'
 
   ALPINE_EXEC:   'bash .gitlab-ci/alpine-install.sh'
   FEDORA_EXEC:   'bash .gitlab-ci/fedora-install.sh'
@@ -207,6 +207,7 @@ freebsd:14.4@container-prep:
     FDO_DISTRIBUTION_PACKAGES: 'gcc gettext gperf expat libxml2 freetype2 json-c git wget python3 py312-pip pkgconf gmake gettext-runtime ninja woff2'
     FDO_DISTRIBUTION_TAG: $FREEBSD_TAG
     FDO_DISTRIBUTION_EXEC: $FREEBSD_EXEC
+    FDO_IMAGE_SIZE: '8G'
 
 msys2:latest@container-prep:
   extends: .fdo.container-build@msys2

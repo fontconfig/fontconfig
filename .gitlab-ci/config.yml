@@ -96,6 +96,7 @@ distributions:
     tag: *default_tag
     base_type: freebsd
     qemu_based: true
+    image_size: "8G"
     versions:
       - "14.4"
     builds:
