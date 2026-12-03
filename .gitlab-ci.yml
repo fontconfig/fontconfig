@@ -47,10 +47,10 @@ variables:
 # changing these will force rebuilding the associated image
 # Note: these tags have no meaning and are not tied to a particular
 # fontconfig version
-  ALPINE_TAG:    '2026-09-23.0-8dea16f359fe'
-  FEDORA_TAG:    '2026-09-23.0-01007953f453'
-  FREEBSD_TAG:   '2026-09-23.0-729c60f0e8e3'
-  MSYS2_TAG:     '2026-09-23.0-aa73d3d1be39'
+  ALPINE_TAG:    '2026-09-23.0-cecee0ca7e46'
+  FEDORA_TAG:    '2026-09-23.0-80d57fca1609'
+  FREEBSD_TAG:   '2026-09-23.0-2e4741c37113'
+  MSYS2_TAG:     '2026-09-23.0-2044d61310ff'
 
   ALPINE_EXEC:   'bash .gitlab-ci/alpine-install.sh'
   FEDORA_EXEC:   'bash .gitlab-ci/fedora-install.sh'
@@ -162,7 +162,7 @@ alpine:edge@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: 'edge'
-    FDO_DISTRIBUTION_PACKAGES: 'freetype-dev expat-dev python3-dev gperf util-linux-dev json-c-dev curl bash py3-pip gcc ninja-build bubblewrap pkgconf musl-dev uuidgen woff2 woff2-dev font-noto'
+    FDO_DISTRIBUTION_PACKAGES: 'freetype-dev expat-dev python3-dev gperf util-linux-dev json-c-dev curl bash py3-pip gcc ninja-build bubblewrap pkgconf musl-dev uuidgen woff2 woff2-dev zlib-dev font-noto'
     FDO_DISTRIBUTION_TAG: $ALPINE_TAG
     FDO_DISTRIBUTION_EXEC: $ALPINE_EXEC
 
@@ -172,7 +172,7 @@ fedora:rawhide@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: 'rawhide'
-    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools'
+    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools zlib-devel'
     FDO_DISTRIBUTION_TAG: $FEDORA_TAG
     FDO_DISTRIBUTION_EXEC: $FEDORA_EXEC
 
@@ -182,7 +182,7 @@ fedora:45@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: '45'
-    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools'
+    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools zlib-devel'
     FDO_DISTRIBUTION_TAG: $FEDORA_TAG
     FDO_DISTRIBUTION_EXEC: $FEDORA_EXEC
 
@@ -192,7 +192,7 @@ fedora:44@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: '44'
-    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools'
+    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools zlib-devel'
     FDO_DISTRIBUTION_TAG: $FEDORA_TAG
     FDO_DISTRIBUTION_EXEC: $FEDORA_EXEC
 
@@ -215,7 +215,7 @@ msys2:latest@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: 'latest'
-    FDO_DISTRIBUTION_PACKAGES: 'git mingw-w64-ucrt-x86_64-expat mingw-w64-ucrt-x86_64-freetype mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gperf mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-certifi mingw-w64-ucrt-x86_64-python-pip mingw-w64-ucrt-x86_64-python-yaml mingw-w64-ucrt-x86_64-woff2'
+    FDO_DISTRIBUTION_PACKAGES: 'git mingw-w64-ucrt-x86_64-expat mingw-w64-ucrt-x86_64-freetype mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gperf mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-certifi mingw-w64-ucrt-x86_64-python-pip mingw-w64-ucrt-x86_64-python-yaml mingw-w64-ucrt-x86_64-woff2 mingw-w64-ucrt-x86_64-zlib'
     FDO_DISTRIBUTION_TAG: $MSYS2_TAG
     FDO_DISTRIBUTION_EXEC: $MSYS2_EXEC
 
@@ -529,7 +529,7 @@ build-meson static libxml2 fontations:
     FC_BUILDSYS: meson
     FC_BUILD_TYPE: static
     FC_XML_BACKEND: libxml2
-    FC_BUILD_ENABLED: fontations woff2
+    FC_BUILD_ENABLED: fontations woff woff2
     FC_TEST_EXEC: meson-install-static
   needs:
     - fedora:rawhide@container-prep

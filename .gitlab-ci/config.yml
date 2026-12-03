@@ -19,7 +19,7 @@ build_patterns:
       FC_BUILDSYS: meson
       FC_BUILD_TYPE: static
       FC_XML_BACKEND: libxml2
-      FC_BUILD_ENABLED: "fontations woff2"
+      FC_BUILD_ENABLED: "fontations woff woff2"
       FC_TEST_EXEC: meson-install-static
 
 test_patterns:
@@ -143,6 +143,7 @@ packages:
         "uuidgen",
         "woff2",
         "woff2-dev",
+        "zlib-dev",
         "font-noto",
       ]
   fedora:
@@ -177,6 +178,7 @@ packages:
         "woff2",
         "woff2-devel",
         "woff2-tools",
+        "zlib-devel",
       ]
   freebsd:
     needed:
@@ -212,4 +214,5 @@ packages:
         "mingw-w64-ucrt-x86_64-python-pip",
         "mingw-w64-ucrt-x86_64-python-yaml",
         "mingw-w64-ucrt-x86_64-woff2",
+        "mingw-w64-ucrt-x86_64-zlib",
       ]
