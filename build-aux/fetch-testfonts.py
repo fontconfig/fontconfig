@@ -213,10 +213,30 @@ def _sfnt_to_woff(data: bytes) -> bytes:
     return bytes(woff_header) + bytes(woff_dir) + bytes(woff_data)
 
 
+def _find_sfnt2woff():
+    tool = shutil.which("sfnt2woff-zopfli") or shutil.which("sfnt2woff")
+    if not tool:
+        return None
+    # sfnt2woff-zopfli supports -n <iterations>; plain sfnt2woff does not.
+    if "zopfli" in Path(tool).resolve().name:
+        return [tool, "-n", "1"]
+    return [tool]
+
+
 def _compress_to_woff(font_path_str):
     font_path = Path(font_path_str)
     target = font_path.with_suffix(".woff")
-    if not target.exists():
+    if target.exists():
+        return
+    sfnt2woff_cmd = _find_sfnt2woff()
+    if sfnt2woff_cmd:
+        subprocess.run(
+            [*sfnt2woff_cmd, str(font_path)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    else:
         woff_bytes = _sfnt_to_woff(font_path.read_bytes())
         tmp_target = target.with_suffix(".woff.tmp")
         tmp_target.write_bytes(woff_bytes)
@@ -235,7 +255,9 @@ def encode_woff_fonts(target_dir):
     if not ttf_fonts:
         logger.info("All fonts already encoded to WOFF.")
         return
-    print(f"Encoding {len(ttf_fonts)} fonts to WOFF...", file=sys.stderr)
+    sfnt2woff_cmd = _find_sfnt2woff()
+    encoder = Path(sfnt2woff_cmd[0]).name if sfnt2woff_cmd else "python zlib fallback"
+    print(f"Encoding {len(ttf_fonts)} fonts to WOFF using {encoder}...", file=sys.stderr)
     with multiprocessing.Pool(processes=multiprocessing.cpu_count()) as pool:
         pool.map(_compress_to_woff, ttf_fonts)
 

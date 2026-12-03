@@ -178,6 +178,7 @@ packages:
         "woff2",
         "woff2-devel",
         "woff2-tools",
+        "sfnt2woff-zopfli",
         "zlib-devel",
       ]
   freebsd:

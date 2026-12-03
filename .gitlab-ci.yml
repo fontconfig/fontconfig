@@ -47,10 +47,10 @@ variables:
 # changing these will force rebuilding the associated image
 # Note: these tags have no meaning and are not tied to a particular
 # fontconfig version
-  ALPINE_TAG:    '2026-09-23.0-cecee0ca7e46'
-  FEDORA_TAG:    '2026-09-23.0-80d57fca1609'
-  FREEBSD_TAG:   '2026-09-23.0-2e4741c37113'
-  MSYS2_TAG:     '2026-09-23.0-2044d61310ff'
+  ALPINE_TAG:    '2026-09-23.0-9d65f16f3671'
+  FEDORA_TAG:    '2026-09-23.0-155564755640'
+  FREEBSD_TAG:   '2026-09-23.0-231b7e3c9902'
+  MSYS2_TAG:     '2026-09-23.0-2c3339bc0802'
 
   ALPINE_EXEC:   'bash .gitlab-ci/alpine-install.sh'
   FEDORA_EXEC:   'bash .gitlab-ci/fedora-install.sh'
@@ -172,7 +172,7 @@ fedora:rawhide@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: 'rawhide'
-    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools zlib-devel'
+    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools sfnt2woff-zopfli zlib-devel'
     FDO_DISTRIBUTION_TAG: $FEDORA_TAG
     FDO_DISTRIBUTION_EXEC: $FEDORA_EXEC
 
@@ -182,7 +182,7 @@ fedora:45@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: '45'
-    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools zlib-devel'
+    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools sfnt2woff-zopfli zlib-devel'
     FDO_DISTRIBUTION_TAG: $FEDORA_TAG
     FDO_DISTRIBUTION_EXEC: $FEDORA_EXEC
 
@@ -192,7 +192,7 @@ fedora:44@container-prep:
   variables:
     GIT_STRATEGY: none
     FDO_DISTRIBUTION_VERSION: '44'
-    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools zlib-devel'
+    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel clang-tools-extra curl gettext gettext-devel gperf expat-devel libxml2-devel freetype-devel json-c-devel git git-clang-format docbook-utils wkhtmltopdf bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli libasan libtsan libubsan libabigail woff2 woff2-devel woff2-tools sfnt2woff-zopfli zlib-devel'
     FDO_DISTRIBUTION_TAG: $FEDORA_TAG
     FDO_DISTRIBUTION_EXEC: $FEDORA_EXEC
 
