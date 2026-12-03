@@ -35,6 +35,8 @@ mod pattern_bindings;
 mod postscript;
 mod style_consts;
 mod type1;
+#[cfg(have_woff)]
+mod woff;
 mod zapf;
 
 use attributes::append_style_elements;
@@ -165,22 +167,29 @@ unsafe fn add_patterns_from_bytes(
     bytes: &[u8],
     font_set: *mut FcFontSet,
 ) -> libc::c_int {
-    let decoded_woff2_bytes: Option<Vec<u8>> = {
+    let decoded_woff_bytes: Option<Vec<u8>> = if bytes.starts_with(b"wOF2") {
         #[cfg(have_woff2)]
         {
-            if bytes.starts_with(b"wOF2") {
-                decode_woff2(bytes)
-            } else {
-                None
-            }
+            decode_woff2(bytes)
         }
         #[cfg(not(have_woff2))]
         {
             None
         }
+    } else if bytes.starts_with(b"wOFF") {
+        #[cfg(have_woff)]
+        {
+            woff::decode_woff(bytes)
+        }
+        #[cfg(not(have_woff))]
+        {
+            None
+        }
+    } else {
+        None
     };
 
-    let font_bytes = decoded_woff2_bytes.as_deref().unwrap_or(bytes);
+    let font_bytes = decoded_woff_bytes.as_deref().unwrap_or(bytes);
     let fileref = FileRef::new(font_bytes).ok();
 
     let fonts = fonts_and_indices(fileref);
