@@ -235,6 +235,29 @@ FcDirCacheBasenameMD5 (FcConfig *config, const FcChar8 *dir, FcChar8 cache_base[
 }
 
 #ifndef _WIN32
+/* Return whether s is a UUID in its canonical 8-4-4-4-12 hexadecimal
+ * form, as written to .uuid files by older versions of fontconfig.
+ */
+static FcBool
+FcIsCanonicalUUID (const char *s, ssize_t len)
+{
+    ssize_t i;
+
+    if (len != 36)
+	return FcFalse;
+    for (i = 0; i < 36; i++) {
+	if (i == 8 || i == 13 || i == 18 || i == 23) {
+	    if (s[i] != '-')
+		return FcFalse;
+	} else if (!((s[i] >= '0' && s[i] <= '9') ||
+	             (s[i] >= 'a' && s[i] <= 'f') ||
+	             (s[i] >= 'A' && s[i] <= 'F'))) {
+	    return FcFalse;
+	}
+    }
+    return FcTrue;
+}
+
 static FcChar8 *
 FcDirCacheBasenameUUID (FcConfig *config, const FcChar8 *dir, FcChar8 cache_base[CACHEBASE_LEN])
 {
@@ -261,6 +284,16 @@ FcDirCacheBasenameUUID (FcConfig *config, const FcChar8 *dir, FcChar8 cache_base
 	close (fd);
 	if (len < 0)
 	    goto bail;
+	/* The contents become part of a cache file path, so only accept
+	 * a well-formed UUID; anything else could escape the cache
+	 * directory.
+	 */
+	if (!FcIsCanonicalUUID (suuid, len)) {
+	    if (FcDebug() & FC_DBG_CACHE) {
+		printf ("ignoring malformed .uuid file in %s\n", dir);
+	    }
+	    goto bail;
+	}
 	cache_base[0] = '/';
 	strcpy ((char *)&cache_base[1], suuid);
 	strcat ((char *)cache_base, "-" FC_ARCHITECTURE FC_CACHE_SUFFIX);
