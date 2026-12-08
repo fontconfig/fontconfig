@@ -3,9 +3,11 @@
 import argparse
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from urllib.request import urlretrieve
 import multiprocessing
 from pathlib import Path
@@ -146,6 +148,120 @@ def stamp_hashes_match(stamp_path):
     return True
 
 
+def _sfnt_to_woff(data: bytes) -> bytes:
+    if len(data) < 12:
+        raise ValueError("SFNT file too short")
+    sfnt_version, num_tables = struct.unpack_from(">IH", data, 0)
+    if sfnt_version == int.from_bytes(b"ttcf", "big"):
+        raise ValueError("TTC collections cannot be encoded to WOFF 1.0")
+    if num_tables == 0 or len(data) < 12 + num_tables * 16:
+        raise ValueError("Invalid SFNT table directory")
+
+    records = []
+    for i in range(num_tables):
+        tag, checksum, offset, length = struct.unpack_from(
+            ">IIII", data, 12 + i * 16
+        )
+        if offset + length > len(data):
+            raise ValueError(f"SFNT table out of bounds at index {i}")
+        records.append((tag, checksum, offset, length))
+
+    records.sort(key=lambda r: r[0])
+
+    woff_header_size = 44
+    woff_dir_size = num_tables * 20
+    sfnt_total_size = 12 + num_tables * 16
+
+    woff_dir = bytearray()
+    woff_data = bytearray()
+    data_offset = woff_header_size + woff_dir_size
+
+    for tag, checksum, offset, orig_length in records:
+        table_bytes = data[offset : offset + orig_length]
+        compressed = zlib.compress(table_bytes)
+        payload = compressed if len(compressed) < orig_length else table_bytes
+        comp_length = len(payload)
+
+        woff_dir += struct.pack(
+            ">IIIII", tag, data_offset, comp_length, orig_length, checksum
+        )
+        woff_data += payload
+        pad = (4 - (comp_length % 4)) % 4
+        if pad:
+            woff_data += b"\x00" * pad
+        data_offset += comp_length + pad
+
+        sfnt_total_size += (orig_length + 3) & ~3
+
+    total_woff_length = woff_header_size + woff_dir_size + len(woff_data)
+    woff_header = struct.pack(
+        ">4sIIHHIHHIIIII",
+        b"wOFF",
+        sfnt_version,
+        total_woff_length,
+        num_tables,
+        0,  # reserved
+        sfnt_total_size,
+        1,  # majorVersion
+        0,  # minorVersion
+        0,  # metaOffset
+        0,  # metaLength
+        0,  # metaOrigLength
+        0,  # privOffset
+        0,  # privLength
+    )
+    return bytes(woff_header) + bytes(woff_dir) + bytes(woff_data)
+
+
+def _find_sfnt2woff():
+    tool = shutil.which("sfnt2woff-zopfli") or shutil.which("sfnt2woff")
+    if not tool:
+        return None
+    # sfnt2woff-zopfli supports -n <iterations>; plain sfnt2woff does not.
+    if "zopfli" in Path(tool).resolve().name:
+        return [tool, "-n", "1"]
+    return [tool]
+
+
+def _compress_to_woff(font_path_str):
+    font_path = Path(font_path_str)
+    target = font_path.with_suffix(".woff")
+    if target.exists():
+        return
+    sfnt2woff_cmd = _find_sfnt2woff()
+    if sfnt2woff_cmd:
+        subprocess.run(
+            [*sfnt2woff_cmd, str(font_path)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    else:
+        woff_bytes = _sfnt_to_woff(font_path.read_bytes())
+        tmp_target = target.with_suffix(".woff.tmp")
+        tmp_target.write_bytes(woff_bytes)
+        os.replace(tmp_target, target)
+
+
+def encode_woff_fonts(target_dir):
+    if not os.path.exists(target_dir) or not os.access(target_dir, os.W_OK):
+        logger.debug(f"{target_dir} is not writable, skipping WOFF compression.")
+        return
+    ttf_fonts = [
+        str(p)
+        for p in Path(target_dir).glob("**/*.ttf")
+        if not p.name.startswith(".") and not p.with_suffix(".woff").exists()
+    ]
+    if not ttf_fonts:
+        logger.info("All fonts already encoded to WOFF.")
+        return
+    sfnt2woff_cmd = _find_sfnt2woff()
+    encoder = Path(sfnt2woff_cmd[0]).name if sfnt2woff_cmd else "python zlib fallback"
+    print(f"Encoding {len(ttf_fonts)} fonts to WOFF using {encoder}...", file=sys.stderr)
+    with multiprocessing.Pool(processes=multiprocessing.cpu_count()) as pool:
+        pool.map(_compress_to_woff, ttf_fonts)
+
+
 def _compress_to_woff2(font_path_str):
     woff2_compress = shutil.which("woff2_compress")
     if not woff2_compress:
@@ -217,6 +333,7 @@ def main():
 
     if stamp_hashes_match(os.path.join(target_dir, STAMP_FILE)):
         logger.info("Fonts already downloaded and extracted.")
+        encode_woff_fonts(target_dir)
         encode_woff2_fonts(target_dir)
         return 0
 
@@ -229,6 +346,7 @@ def main():
                 [(source, tmp_dir, target_dir) for source in SOURCES],
             )
             stamp_target_dir(target_dir, hashes)
+    encode_woff_fonts(target_dir)
     encode_woff2_fonts(target_dir)
 
 

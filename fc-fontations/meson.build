@@ -49,6 +49,10 @@ if (fontations.enabled())
 
   fontations_query_sources = ['../src/fcfontations.c', fcstdint_h, fclang_h, alias_headers]
   fontations_query_deps = []
+  if woff_dep.found()
+    fontations_query_sources += ['fc_woff.c', 'fc_woff.h']
+    fontations_query_deps += [woff_dep]
+  endif
   if woff2_dep.found()
     fontations_query_sources += ['fc_woff2.cpp', 'fc_woff2.h']
     fontations_query_deps += [woff2_dep]
@@ -61,9 +65,16 @@ if (fontations.enabled())
     dependencies: fontations_query_deps,
   )
 
-  rust_args_list = ['--check-cfg', 'cfg(skip_external_fonts)', '--check-cfg', 'cfg(have_woff2)']
+  rust_args_list = [
+    '--check-cfg', 'cfg(skip_external_fonts)',
+    '--check-cfg', 'cfg(have_woff)',
+    '--check-cfg', 'cfg(have_woff2)',
+  ]
   if not get_option('tests-external-fonts').allowed()
     rust_args_list += ['--cfg', 'skip_external_fonts']
+  endif
+  if woff_dep.found()
+    rust_args_list += ['--cfg', 'have_woff']
   endif
   if woff2_dep.found()
     rust_args_list += ['--cfg', 'have_woff2']

@@ -106,6 +106,19 @@ if (fontations.enabled())
   add_languages(['rust'], native: false, required : true)
 endif
 
+woff_opt = get_option('woff')
+if fontations.enabled()
+  woff_dep = dependency('zlib', required: woff_opt)
+else
+  if woff_opt.enabled()
+    warning('woff is only needed when fontations is active')
+  endif
+  woff_dep = dependency('', required: false)
+endif
+if woff_dep.found()
+  conf.set('HAVE_ZLIB', 1)
+endif
+
 woff2_opt = get_option('woff2')
 if fontations.enabled()
   woff2_dep = dependency('libwoff2dec', required: woff2_opt)
@@ -227,6 +240,9 @@ add_project_arguments('-DHAVE_CONFIG_H', language: 'c')
 c_args = []
 
 deps = [freetype_dep, xml_dep]
+if woff_dep.found()
+  deps += [woff_dep]
+endif
 if woff2_dep.found()
   deps += [woff2_dep]
 endif
@@ -672,6 +688,9 @@ pkg_requires_private = []
 if freetype_dep.found()
   pkg_requires_private += ['freetype2 ' + freetype_req]
 endif
+if woff_dep.found() and woff_dep.type_name() == 'pkgconfig'
+  pkg_requires_private += ['zlib']
+endif
 if woff2_dep.found()
   pkg_requires_private += ['libwoff2dec']
 endif
@@ -763,6 +782,7 @@ summary({
   'iconv': found_iconv == 1,
   'XML backend': xmltype,
   'Fontations support' : fontations,
+  'WOFF support (Fontations)' : woff_dep.found(),
   'WOFF2 support (Fontations)' : woff2_dep.found(),
 }, section: 'General', bool_yn: true, list_sep: ', ')
 summary({
