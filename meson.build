@@ -624,7 +624,10 @@ ft_alias_headers = custom_target(
   ],
 )
 
-fcint_dep = declare_dependency(sources: [alias_headers, ft_alias_headers])
+fcint_dep = declare_dependency(
+  sources: [alias_headers, ft_alias_headers],
+  dependencies: libintl_dep,
+)
 deps += [fcint_dep]
 
 tools_man_pages = []
