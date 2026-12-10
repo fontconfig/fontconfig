@@ -23,6 +23,7 @@
  */
 
 mod attributes;
+mod bdf;
 mod bitmap;
 mod capabilities;
 mod charset;
@@ -32,9 +33,11 @@ mod lang;
 mod name_records;
 mod names;
 mod pattern_bindings;
+mod pcf;
 mod postscript;
 mod style_consts;
 mod type1;
+mod winfnt;
 #[cfg(have_woff)]
 mod woff;
 mod zapf;
@@ -162,6 +165,23 @@ pub unsafe extern "C" fn add_patterns_to_fontset(
     result
 }
 
+unsafe fn add_patterns_or_destroy(
+    font_set: *mut FcFontSet,
+    patterns: impl IntoIterator<Item = *mut FcPattern>,
+) -> libc::c_int {
+    let mut added = 0;
+    for pattern in patterns {
+        unsafe {
+            if FcFontSetAdd(font_set, pattern) != 0 {
+                added += 1;
+            } else {
+                fcint_bindings::FcPatternDestroy(pattern as *mut fcint_bindings::FcPattern);
+            }
+        }
+    }
+    (added > 0) as libc::c_int
+}
+
 unsafe fn add_patterns_from_bytes(
     font_path: &Path,
     bytes: &[u8],
@@ -213,6 +233,22 @@ unsafe fn add_patterns_from_bytes(
     if type1::is_type1(bytes) {
         return type1::build_pattern_for_type1(bytes, font_path)
             .map_or(0, |pattern| unsafe { FcFontSetAdd(font_set, pattern) });
+    }
+
+    if pcf::is_pcf(bytes) {
+        return pcf::build_patterns_for_pcf(bytes, font_path)
+            .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
+    }
+
+    if bdf::is_bdf(bytes) {
+        return unsafe {
+            add_patterns_or_destroy(font_set, bdf::build_pattern_for_bdf(bytes, font_path))
+        };
+    }
+
+    if winfnt::is_winfnt(bytes) {
+        return winfnt::build_patterns_for_winfnt(bytes, font_path)
+            .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
     }
 
     // Fontations does not natively understand WOFF/WOFF2 compressed files;

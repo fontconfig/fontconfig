@@ -88,6 +88,15 @@ def test_fontations_freetype_fcquery_equal_type1(fctest, font_file):
     compare_fontations_freetype(fctest, font_file, RetCodeBehavior.MUST_BE_ZERO)
 
 
+def test_fontations_freetype_fcquery_equal_bitmap(fctest, parametrized_bitmap_font):
+    if not parametrized_bitmap_font:
+        pytest.skip("No bitmap test fonts found")
+    fctest.logger.info(
+        f'Testing for FreeType equivalence with bitmap font: {parametrized_bitmap_font}')
+    compare_fontations_freetype(
+        fctest, parametrized_bitmap_font, RetCodeBehavior.MUST_BE_ZERO)
+
+
 def _compare_woff_equivalence(
     fctest, parametrized_external_font, suffix, wrapper_name, config_define
 ):

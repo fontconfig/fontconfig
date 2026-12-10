@@ -69,6 +69,7 @@ if (fontations.enabled())
     '--check-cfg', 'cfg(skip_external_fonts)',
     '--check-cfg', 'cfg(have_woff)',
     '--check-cfg', 'cfg(have_woff2)',
+    '--check-cfg', 'cfg(freetype_pcf_long_family_names)',
   ]
   if not get_option('tests-external-fonts').allowed()
     rust_args_list += ['--cfg', 'skip_external_fonts']
@@ -78,6 +79,9 @@ if (fontations.enabled())
   endif
   if woff2_dep.found()
     rust_args_list += ['--cfg', 'have_woff2']
+  endif
+  if conf.get('FREETYPE_PCF_LONG_FAMILY_NAMES')
+    rust_args_list += ['--cfg', 'freetype_pcf_long_family_names']
   endif
 
   fc_fontations = cargo.package().library(
