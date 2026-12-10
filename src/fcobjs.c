@@ -38,7 +38,7 @@ FcObjectTypeLookup (register const char *str, register FC_GPERF_SIZE_T len);
  * that caches from newer fontconfig can still be used with older fontconfig
  * without getting confused. */
 static fc_atomic_int_t next_id = FC_MAX_BASE_OBJECT + FC_EXT_OBJ_INDEX;
-struct FcObjectOtherTypeInfo {
+static struct FcObjectOtherTypeInfo {
     struct FcObjectOtherTypeInfo *next;
     FcObjectType                  object;
     FcObject                      id;

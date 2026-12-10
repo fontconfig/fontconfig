@@ -1,0 +1,11 @@
+/*
+ * Only export the public Fc* API. Without this, objects coming from the
+ * Fontations Rust static library (Rust std, read-fonts, skrifa, ...) are
+ * exported from libfontconfig.so with default visibility.
+ */
+{
+  global:
+    Fc*;
+  local:
+    *;
+};

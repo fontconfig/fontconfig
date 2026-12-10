@@ -1,2 +1,5 @@
 [suppress_type]
   source_location_not_regexp = fontconfig/
+
+[suppress_variable]
+  name = other_types
