@@ -4,9 +4,11 @@ set -ex
 set -o pipefail
 
 cihomedir=$(dirname "$0")
-shift
 basedir=$(realpath "$cihomedir/..")
 newbuilddir=${1-$(realpath "$basedir/build")}
+if [ $# -gt 0 ]; then
+    shift
+fi
 basebuilddir=$(realpath "$basedir/.build.base")
 
 clean_exit() {

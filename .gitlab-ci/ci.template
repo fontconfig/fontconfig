@@ -424,6 +424,24 @@ build-{{build.name}}:
     - fedora:rawhide@container-prep
 {% endfor %}
 
+build-meson shared libxml2 fontations:
+  stage: test
+  extends:
+    - .build@template
+    - .fdo.distribution-image@fedora
+    - .fc_artifacts
+  variables:
+    FC_DISTRO_NAME: fedora
+    FDO_DISTRIBUTION_VERSION: rawhide
+    FDO_DISTRIBUTION_TAG: $FEDORA_TAG
+    FC_BUILDSYS: meson
+    FC_BUILD_TYPE: shared
+    FC_XML_BACKEND: libxml2
+    FC_BUILD_ENABLED: fontations woff woff2
+    FC_TEST_EXEC: meson-install-shared
+  needs:
+    - fedora:rawhide@container-prep
+
 
 .test_hook@template:
   script:
@@ -484,7 +502,7 @@ clang-format:
     {% endif %}
 {% endfor %}
 
-abicheck:
+.abicheck@template:
   stage: test
   extends:
     - .fdo.distribution-image@fedora
@@ -496,9 +514,6 @@ abicheck:
     # Need full history so the merge-request diff base commit (used as the
     # ABI baseline) is present locally without an extra fetch.
     GIT_DEPTH: 0
-  needs:
-    - fedora:rawhide@container-prep
-    - build-meson shared libxml2
   script:
     - |
       pip install junit_xml
@@ -511,7 +526,23 @@ abicheck:
       junit: build*/abidiff.xml
 
 
-apicheck:
+abicheck:
+  extends:
+    - .abicheck@template
+  needs:
+    - fedora:rawhide@container-prep
+    - build-meson shared libxml2
+
+
+abicheck-fontations:
+  extends:
+    - .abicheck@template
+  needs:
+    - fedora:rawhide@container-prep
+    - build-meson shared libxml2 fontations
+
+
+.apicheck@template:
   stage: test
   extends:
     - .fdo.distribution-image@fedora
@@ -520,9 +551,6 @@ apicheck:
     FC_DISTRO_NAME: fedora
     FDO_DISTRIBUTION_VERSION: rawhide
     FDO_DISTRIBUTION_TAG: $FEDORA_TAG
-  needs:
-    - fedora:rawhide@container-prep
-    - build-meson shared libxml2
   script:
     - pip install junit_xml
     - |
@@ -533,6 +561,22 @@ apicheck:
   artifacts:
     reports:
       junit: build*/apicheck.xml
+
+
+apicheck:
+  extends:
+    - .apicheck@template
+  needs:
+    - fedora:rawhide@container-prep
+    - build-meson shared libxml2
+
+
+apicheck-fontations:
+  extends:
+    - .apicheck@template
+  needs:
+    - fedora:rawhide@container-prep
+    - build-meson shared libxml2 fontations
 
 
 #######################################

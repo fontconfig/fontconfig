@@ -658,6 +658,22 @@ if host_machine.system() in ['os400', 'aix']
 
   link_args = ['-Wl,-bE:' + export_file.full_path()]
   link_depends = [export_file]
+elif host_machine.system() == 'darwin'
+  # Restrict exported symbols to the public Fc* API (Mach-O prefixes C symbols
+  # with '_'). This prevents symbols from the Fontations Rust static library
+  # from being exported out of libfontconfig.dylib.
+  if cc.has_link_argument('-Wl,-exported_symbol,_Fc*')
+    link_args += ['-Wl,-exported_symbol,_Fc*']
+  endif
+elif host_machine.system() not in ['windows', 'cygwin']
+  # Restrict exported symbols to the public Fc* API on ELF platforms. This
+  # matters in particular with Fontations enabled: the Rust static library is
+  # linked into libfontconfig and its symbols would otherwise all be exported.
+  version_script = meson.current_source_dir() / 'src' / 'fontconfig.map'
+  if cc.has_link_argument('-Wl,--version-script=' + version_script)
+    link_args += ['-Wl,--version-script=' + version_script]
+    link_depends += [files('src/fontconfig.map')]
+  endif
 endif
 
 libfontconfig = library('fontconfig',
