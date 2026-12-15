@@ -59,7 +59,10 @@ use fcint_bindings::{
 };
 
 use font_types::Tag;
-use pattern_bindings::{fc_wrapper::FcLangSetWrapper, FcPatternBuilder, PatternElement};
+use pattern_bindings::{
+    fc_wrapper::{FcLangSetWrapper, FcPatternWrapper},
+    FcPatternBuilder, PatternElement,
+};
 use skrifa::MetadataProvider;
 use std::str::FromStr;
 
@@ -165,21 +168,20 @@ pub unsafe extern "C" fn add_patterns_to_fontset(
     result
 }
 
-unsafe fn add_patterns_or_destroy(
+unsafe fn add_patterns_to_set(
     font_set: *mut FcFontSet,
-    patterns: impl IntoIterator<Item = *mut FcPattern>,
-) -> libc::c_int {
-    let mut added = 0;
+    patterns: impl IntoIterator<Item = FcPatternWrapper>,
+) -> u32 {
+    let mut added: u32 = 0;
     for pattern in patterns {
-        unsafe {
-            if FcFontSetAdd(font_set, pattern) != 0 {
-                added += 1;
-            } else {
-                fcint_bindings::FcPatternDestroy(pattern as *mut fcint_bindings::FcPattern);
-            }
+        if font_set.is_null() {
+            added += 1;
+        } else if unsafe { FcFontSetAdd(font_set, pattern.as_ptr() as *mut FcPattern) } != 0 {
+            let _ = pattern.into_raw();
+            added += 1;
         }
     }
-    (added > 0) as libc::c_int
+    added
 }
 
 unsafe fn add_patterns_from_bytes(
@@ -216,14 +218,12 @@ unsafe fn add_patterns_from_bytes(
 
     let mut patterns_added: u32 = 0;
     for (font, ttc_index) in fonts {
-        for pattern in build_patterns_for_font(&font, font_path, bytes, ttc_index) {
-            unsafe {
-                if FcFontSetAdd(font_set, pattern) == 0 {
-                    return 0;
-                }
-                patterns_added += 1;
-            }
-        }
+        patterns_added += unsafe {
+            add_patterns_to_set(
+                font_set,
+                build_patterns_for_font(&font, font_path, bytes, ttc_index),
+            )
+        };
     }
 
     if patterns_added > 0 {
@@ -231,30 +231,31 @@ unsafe fn add_patterns_from_bytes(
     }
 
     if type1::is_type1(bytes) {
-        return type1::build_pattern_for_type1(bytes, font_path)
-            .map_or(0, |pattern| unsafe { FcFontSetAdd(font_set, pattern) });
+        return (unsafe {
+            add_patterns_to_set(font_set, type1::build_pattern_for_type1(bytes, font_path))
+        } > 0) as libc::c_int;
     }
 
     if pcf::is_pcf(bytes) {
         return pcf::build_patterns_for_pcf(bytes, font_path)
-            .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
+            .map_or(0, |patterns| (unsafe { add_patterns_to_set(font_set, patterns) } > 0) as libc::c_int);
     }
 
     if bdf::is_bdf(bytes) {
-        return unsafe {
-            add_patterns_or_destroy(font_set, bdf::build_pattern_for_bdf(bytes, font_path))
-        };
+        return (unsafe { add_patterns_to_set(font_set, bdf::build_pattern_for_bdf(bytes, font_path)) }
+            > 0) as libc::c_int;
     }
 
     if winfnt::is_winfnt(bytes) {
         return winfnt::build_patterns_for_winfnt(bytes, font_path)
-            .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
+            .map_or(0, |patterns| (unsafe { add_patterns_to_set(font_set, patterns) } > 0) as libc::c_int);
     }
 
     // Fontations does not natively understand WOFF/WOFF2 compressed files;
     // if we are asked to scan one of those, only add wrapper information
     // and filename.
-    try_append_woff_pattern(font_set, bytes, font_path).is_some() as libc::c_int
+    (unsafe { add_patterns_to_set(font_set, build_woff_pattern(bytes, font_path)) } > 0)
+        as libc::c_int
 }
 
 /// Used for controlling FontConfig's behavior per font instance.
@@ -269,7 +270,7 @@ enum InstanceMode {
     Variable,
 }
 
-fn try_append_woff_pattern(font_set: *mut FcFontSet, bytes: &[u8], font_file: &Path) -> Option<()> {
+fn build_woff_pattern(bytes: &[u8], font_file: &Path) -> Option<FcPatternWrapper> {
     let wrapper = (match bytes.get(0..4) {
         Some(b"wOFF") => CString::new("WOFF").ok(),
         Some(b"wOF2") => CString::new("WOFF2").ok(),
@@ -283,9 +284,7 @@ fn try_append_woff_pattern(font_set: *mut FcFontSet, bytes: &[u8], font_file: &P
     ));
     add_font_file_name(&mut pattern, font_file);
 
-    pattern.create_fc_pattern().map(|p| {
-        unsafe { FcFontSetAdd(font_set, p.into_raw() as *mut FcPattern) };
-    })
+    pattern.create_fc_pattern()
 }
 
 fn has_one_of_tables<I>(font_ref: &FontRef, tags: I) -> bool
@@ -325,7 +324,7 @@ fn build_patterns_for_font(
     font_file: &Path,
     raw_file_bytes: &[u8],
     ttc_index: Option<i32>,
-) -> Vec<*mut FcPattern> {
+) -> Vec<FcPatternWrapper> {
     let mut pattern = FcPatternBuilder::new();
 
     let has_glyf = has_one_of_tables(font, ["glyf"]);
@@ -475,9 +474,7 @@ fn build_patterns_for_font(
             // is added,then the instance's name id is used as FC_STYLE_OBJECT.
             append_style_elements(font, instance_mode, ttc_index, &mut instance_pattern);
 
-            instance_pattern
-                .create_fc_pattern()
-                .map(|wrapper| wrapper.into_raw() as *mut FcPattern)
+            instance_pattern.create_fc_pattern()
         })
         .collect::<Vec<_>>()
 }

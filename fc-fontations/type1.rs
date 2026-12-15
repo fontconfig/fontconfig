@@ -36,7 +36,7 @@ use fcint_bindings::{
 };
 
 use fontconfig_bindings::{
-    FcPattern, FC_SLANT_ITALIC, FC_SLANT_ROMAN, FC_SPACING_MONO, FC_WEIGHT_MEDIUM, FC_WIDTH_NORMAL,
+    FC_SLANT_ITALIC, FC_SLANT_ROMAN, FC_SPACING_MONO, FC_WEIGHT_MEDIUM, FC_WIDTH_NORMAL,
 };
 
 use crate::foundries::notice_to_foundry;
@@ -46,7 +46,7 @@ use crate::style_consts::{
 };
 
 use crate::pattern_bindings::{
-    fc_wrapper::{FcCharSetWrapper, FcLangSetWrapper},
+    fc_wrapper::{FcCharSetWrapper, FcLangSetWrapper, FcPatternWrapper},
     FcPatternBuilder, PatternElement,
 };
 
@@ -199,7 +199,7 @@ fn charset(font: &Type1Font) -> Option<FcCharSetWrapper> {
 }
 
 /// Builds a Fontconfig pattern for a Type 1 font file.
-pub fn build_pattern_for_type1(bytes: &[u8], font_file: &Path) -> Option<*mut FcPattern> {
+pub fn build_pattern_for_type1(bytes: &[u8], font_file: &Path) -> Option<FcPatternWrapper> {
     let font = Type1Font::new(bytes).ok()?;
     let mut pattern = FcPatternBuilder::new();
 
@@ -322,9 +322,7 @@ pub fn build_pattern_for_type1(bytes: &[u8], font_file: &Path) -> Option<*mut Fc
         pattern.append_element(PatternElement::new(FC_LANG_OBJECT as i32, langset.into()));
     }
 
-    pattern
-        .create_fc_pattern()
-        .map(|wrapper| wrapper.into_raw() as *mut FcPattern)
+    pattern.create_fc_pattern()
 }
 
 #[cfg(test)]
