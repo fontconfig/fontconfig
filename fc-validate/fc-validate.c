@@ -34,7 +34,6 @@
 #endif
 
 #include <fontconfig/fontconfig.h>
-#include <fontconfig/fcfreetype.h>
 
 #include <locale.h>
 #include <stdio.h>
@@ -117,7 +116,6 @@ main (int argc, char **argv)
     const FcCharSet *fcs_lang = NULL;
     int              err = 0;
     int              i;
-    FT_Library       ftlib;
     FcBool           verbose = FcFalse;
 #if HAVE_GETOPT_LONG || HAVE_GETOPT
     int c;
@@ -166,74 +164,91 @@ main (int argc, char **argv)
     if (lang)
 	fcs_lang = FcLangGetCharSet (lang);
 
-    if (FT_Init_FreeType (&ftlib)) {
-	fprintf (stderr, _("Can't initialize FreeType library\n"));
-	return 1;
-    }
-
     for (; i < argc; i++) {
-	int index;
+	FcFontSet   *fs;
+	unsigned int id = index_set ? (unsigned int)set_index : (unsigned int)-1;
+	int          j;
 
-	index = set_index;
+	if (index_set && set_index < 0) {
+	    fprintf (stderr, _("Unable to open %s\n"), argv[i]);
+	    err = 1;
+	    continue;
+	}
 
-	do {
-	    FT_Face    face;
-	    FcCharSet *fcs, *fcs_sub;
+	fs = FcFontSetCreate();
+	if (!fs) {
+	    err = 1;
+	    break;
+	}
 
-	    if (FT_New_Face (ftlib, argv[i], index, &face)) {
-		if (!index_set && index > 0)
-		    break;
+	if (!FcIndexerQueryAll ((const FcChar8 *)argv[i], id, NULL, fs)) {
+	    fprintf (stderr, _("Unable to open %s\n"), argv[i]);
+	    err = 1;
+	    FcFontSetDestroy (fs);
+	    continue;
+	}
+
+	for (j = 0; j < fs->nfont; j++) {
+	    FcPattern *pat = fs->fonts[j];
+	    FcCharSet *fcs = NULL, *fcs_sub;
+	    int        index = 0;
+	    FcChar32   count;
+
+	    if (!index_set) {
+		FcBool variable = FcFalse, named_instance = FcFalse;
+
+		FcPatternGetBool (pat, FC_VARIABLE, 0, &variable);
+		FcPatternGetBool (pat, FC_NAMED_INSTANCE, 0, &named_instance);
+		if (variable || named_instance)
+		    continue;
+	    }
+
+	    FcPatternGetInteger (pat, FC_INDEX, 0, &index);
+	    if (FcPatternGetCharSet (pat, FC_CHARSET, 0, &fcs) != FcResultMatch) {
 		fprintf (stderr, _("Unable to open %s\n"), argv[i]);
 		err = 1;
-	    } else {
-		FcChar32 count;
+		continue;
+	    }
 
-		fcs = FcFreeTypeCharSet (face, NULL);
-		fcs_sub = FcCharSetSubtract (fcs_lang, fcs);
+	    fcs_sub = FcCharSetSubtract (fcs_lang, fcs);
 
-		count = FcCharSetCount (fcs_sub);
-		if (count > 0) {
-		    FcChar32 ucs4, pos, map[FC_CHARSET_MAP_SIZE];
+	    count = FcCharSetCount (fcs_sub);
+	    if (count > 0) {
+		FcChar32 ucs4, pos, map[FC_CHARSET_MAP_SIZE];
 
-		    err = 1;
-		    printf (_("%s:%d Missing %d glyph(s) to satisfy the coverage for %s language\n"),
-		              argv[i], index, count, lang);
+		err = 1;
+		printf (_("%s:%d Missing %d glyph(s) to satisfy the coverage for %s language\n"),
+		          argv[i], index, count, lang);
 
-		    if (verbose) {
-			for (ucs4 = FcCharSetFirstPage (fcs_sub, map, &pos);
-			     ucs4 != FC_CHARSET_DONE;
-			     ucs4 = FcCharSetNextPage (fcs_sub, map, &pos)) {
-			    int j;
+		if (verbose) {
+		    for (ucs4 = FcCharSetFirstPage (fcs_sub, map, &pos);
+		         ucs4 != FC_CHARSET_DONE;
+		         ucs4 = FcCharSetNextPage (fcs_sub, map, &pos)) {
+			int k;
 
-			    for (j = 0; j < FC_CHARSET_MAP_SIZE; j++) {
-				FcChar32 bits = map[j];
-				FcChar32 base = ucs4 + j * 32;
-				int      b = 0;
+			for (k = 0; k < FC_CHARSET_MAP_SIZE; k++) {
+			    FcChar32 bits = map[k];
+			    FcChar32 base = ucs4 + k * 32;
+			    int      b = 0;
 
-				while (bits) {
-				    if (bits & 1)
-					printf ("  0x%04x\n", base + b);
-				    bits >>= 1;
-				    b++;
-				}
+			    while (bits) {
+				if (bits & 1)
+				    printf ("  0x%04x\n", base + b);
+				bits >>= 1;
+				b++;
 			    }
 			}
 		    }
-		} else {
-		    printf (_("%s:%d Satisfy the coverage for %s language\n"), argv[i], index, lang);
 		}
-
-		FcCharSetDestroy (fcs);
-		FcCharSetDestroy (fcs_sub);
-
-		FT_Done_Face (face);
+	    } else {
+		printf (_("%s:%d Satisfy the coverage for %s language\n"), argv[i], index, lang);
 	    }
 
-	    index++;
-	} while (index_set == 0);
-    }
+	    FcCharSetDestroy (fcs_sub);
+	}
 
-    FT_Done_FreeType (ftlib);
+	FcFontSetDestroy (fs);
+    }
 
     if (lang)
 	FcStrFree (lang);
