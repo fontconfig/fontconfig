@@ -274,8 +274,17 @@ unsafe fn add_patterns_from_bytes(
     }
 
     if pcf::is_pcf(bytes) {
-        return pcf::build_patterns_for_pcf(bytes, font_path)
-            .map_or(0, |patterns| unsafe { add_patterns_to_set(font_set, patterns) });
+        if face_index.is_some_and(|i| i != 0) {
+            return 0;
+        }
+        let Some(patterns) = pcf::build_patterns_for_pcf(bytes, font_path) else {
+            return 0;
+        };
+        set_count(patterns.len());
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, patterns) };
     }
 
     if bdf::is_bdf(bytes) {
