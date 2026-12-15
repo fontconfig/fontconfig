@@ -503,11 +503,23 @@ fn build_pattern_for_face(
     })
 }
 
-/// Builds Fontconfig patterns for all faces in a Windows FNT/FON font file.
-pub fn build_patterns_for_winfnt(data: &[u8], font_file: &Path) -> Option<Vec<FcPatternWrapper>> {
+/// Builds Fontconfig patterns for all faces (or a single face when `face_index` is given)
+/// in a Windows FNT/FON font file, returning the total face count alongside the patterns.
+pub fn build_patterns_for_winfnt(
+    data: &[u8],
+    font_file: &Path,
+    face_index: Option<usize>,
+) -> Option<(usize, Vec<FcPatternWrapper>)> {
     let fnt_slices = extract_fnts(data);
-    if fnt_slices.is_empty() {
+    let num_faces = fnt_slices.len();
+    if num_faces == 0 {
         return None;
+    }
+
+    if let Some(index) = face_index {
+        let slice = fnt_slices.get(index)?;
+        let pattern = build_pattern_for_face(slice, index, font_file)?;
+        return Some((num_faces, vec![pattern]));
     }
 
     let mut patterns = Vec::new();
@@ -520,7 +532,7 @@ pub fn build_patterns_for_winfnt(data: &[u8], font_file: &Path) -> Option<Vec<Fc
     if patterns.is_empty() {
         None
     } else {
-        Some(patterns)
+        Some((num_faces, patterns))
     }
 }
 
@@ -584,9 +596,11 @@ mod tests {
         let data = make_synthetic_fnt(b"Caf\xe9\0");
         let header = WinFntHeader::parse(&data).expect("non-UTF-8 face name should parse");
         assert_eq!(header.face_name, b"Caf\xe9");
-        let patterns = build_patterns_for_winfnt(&data, Path::new("cafe.fnt"))
+        let (num_faces, patterns) = build_patterns_for_winfnt(&data, Path::new("cafe.fnt"), None)
             .expect("pattern should build for non-UTF-8 face name");
+        assert_eq!(num_faces, 1);
         assert_eq!(patterns.len(), 1);
+        assert!(build_patterns_for_winfnt(&data, Path::new("cafe.fnt"), Some(1)).is_none());
     }
 
     #[test]

@@ -302,8 +302,16 @@ unsafe fn add_patterns_from_bytes(
     }
 
     if winfnt::is_winfnt(bytes) {
-        return winfnt::build_patterns_for_winfnt(bytes, font_path)
-            .map_or(0, |patterns| unsafe { add_patterns_to_set(font_set, patterns) });
+        let Some((num_faces, patterns)) =
+            winfnt::build_patterns_for_winfnt(bytes, font_path, face_index.map(|i| i as usize))
+        else {
+            return 0;
+        };
+        set_count(num_faces);
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, patterns) };
     }
 
     // Fontations does not natively understand WOFF/WOFF2 compressed files;
