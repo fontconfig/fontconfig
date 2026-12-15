@@ -288,7 +288,17 @@ unsafe fn add_patterns_from_bytes(
     }
 
     if bdf::is_bdf(bytes) {
-        return unsafe { add_patterns_to_set(font_set, bdf::build_pattern_for_bdf(bytes, font_path)) };
+        if face_index.is_some_and(|i| i != 0) {
+            return 0;
+        }
+        let Some(pattern) = bdf::build_pattern_for_bdf(bytes, font_path) else {
+            return 0;
+        };
+        set_count(1);
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, [pattern]) };
     }
 
     if winfnt::is_winfnt(bytes) {

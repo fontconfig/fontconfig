@@ -238,3 +238,17 @@ def test_fontations_freetype_fcquery_by_id_type1(fctest, face_id, behavior):
 def test_fontations_freetype_fcquery_by_id_pcf(fctest, face_id, behavior):
     font_path = str(Path(fctest.srcdir) / "test" / "4x6.pcf")
     compare_fontations_freetype(fctest, font_path, behavior, extra_args=["-i", face_id])
+
+
+@pytest.mark.network
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_MATCH),
+        ("0x10000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_bdf(fctest, face_id, behavior):
+    font_path = str(Path(fctest.builddir) / "bitmaptestfonts" / "4x6.bdf")
+    compare_fontations_freetype(fctest, font_path, behavior, extra_args=["-i", face_id])
