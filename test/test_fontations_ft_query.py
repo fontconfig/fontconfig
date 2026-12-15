@@ -209,3 +209,19 @@ def test_fontations_freetype_fcquery_by_id_ttc(fctest, face_id, behavior):
         behavior,
         extra_args=["-i", face_id, "-f", "%{index}:%{family[0]}:%{style[0]}\n"],
     )
+
+
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_MATCH),
+        ("0x10000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_type1(fctest, face_id, behavior):
+    if not type1_fonts:
+        pytest.skip("No Type 1 test fonts found")
+    compare_fontations_freetype(
+        fctest, type1_fonts[0], behavior, extra_args=["-i", face_id]
+    )

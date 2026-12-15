@@ -260,9 +260,17 @@ unsafe fn add_patterns_from_bytes(
     }
 
     if type1::is_type1(bytes) {
-        return unsafe {
-            add_patterns_to_set(font_set, type1::build_pattern_for_type1(bytes, font_path))
+        if face_index.is_some_and(|i| i != 0) {
+            return 0;
+        }
+        let Some(pattern) = type1::build_pattern_for_type1(bytes, font_path) else {
+            return 0;
         };
+        set_count(1);
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, [pattern]) };
     }
 
     if pcf::is_pcf(bytes) {
