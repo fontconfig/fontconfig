@@ -26,17 +26,19 @@
 
 #if ENABLE_FONTATIONS
 
-extern int add_patterns_to_fontset (const FcChar8 *file, FcFontSet *set);
+extern unsigned int add_patterns_to_fontset (const FcChar8 *file,
+                                             unsigned int   id,
+                                             int           *count,
+                                             FcFontSet     *set);
 
 unsigned int
 FcFontationsQueryAll (const FcChar8 *file,
                       unsigned int   id,
-                      FcBlanks      *blanks,
+                      FcBlanks      *blanks FC_UNUSED,
                       int           *count,
                       FcFontSet     *set)
 {
-    // TODO(#163): For exposing this as API this should handle the passed id.
-    return add_patterns_to_fontset (file, set);
+    return add_patterns_to_fontset (file, id, count, set);
 }
 
 #  define __fcfontations__
