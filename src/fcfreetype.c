@@ -2452,6 +2452,7 @@ typedef struct _FcAdvanceClusters
     int    ascii_width;                    /* advance of the first ASCII letter/digit seen */
     int    ascii_count;                    /* ASCII letters/digits seen */
     FcBool ascii_varies;                   /* an ASCII letter/digit had a different advance */
+    FcBool done;                           /* classification settled; stop reading advances */
 } FcAdvanceClusters;
 
 static void
@@ -2473,23 +2474,36 @@ FcAdvanceClustersAdd (FcAdvanceClusters *c, FcChar32 ucs4, FT_Pos advance)
 	    c->ascii_varies = FcTrue;
 	c->ascii_count++;
     }
-    if (c->overflow)
-	return;
-    for (j = 0; j < c->num; j++)
-	if (fc_approximately_equal (a, c->value[j])) {
-	    c->count[j]++;
-	    c->total++;
-	    return;
+    if (!c->overflow) {
+	for (j = 0; j < c->num; j++)
+	    if (fc_approximately_equal (a, c->value[j])) {
+		c->count[j]++;
+		c->total++;
+		break;
+	    }
+	if (j == c->num) {
+	    if (c->num >= FC_SPACING_MAX_CLUSTERS)
+		/* Far more distinct widths than any cell-grid font: proportional. */
+		c->overflow = FcTrue;
+	    else {
+		c->value[c->num] = a;
+		c->count[c->num] = 1;
+		c->num++;
+		c->total++;
+	    }
 	}
-    if (c->num >= FC_SPACING_MAX_CLUSTERS) {
-	/* Far more distinct widths than any cell-grid font: proportional. */
-	c->overflow = FcTrue;
-	return;
     }
-    c->value[c->num] = a;
-    c->count[c->num] = 1;
-    c->num++;
-    c->total++;
+    /*
+     * Early-out: once the ASCII letters/digits vary in width, the font cannot
+     * pass the monospaced-ASCII gate, so grid recovery can never fire and the
+     * result is the legacy classification.  With >= 3 distinct advances that is
+     * PROPORTIONAL, and no further glyph can change it.  Stop reading advances:
+     * this keeps the common proportional font -- including large CJK fonts with
+     * proportional Latin -- off the per-glyph advance path, restoring the scan
+     * cost it had before grid detection was added.
+     */
+    if (c->ascii_varies && c->num >= 3)
+	c->done = FcTrue;
 }
 
 static FcBool
@@ -2631,7 +2645,7 @@ FcFreeTypeSpacing (FT_Face face)
 	    continue;
 
 	ucs4 = FT_Get_First_Char (face, &glyph);
-	while (glyph != 0 && ucs4 <= 0x10ffff && !clusters.overflow) {
+	while (glyph != 0 && ucs4 <= 0x10ffff && !clusters.overflow && !clusters.done) {
 	    FT_Pos advance = 0;
 	    if (!FT_Get_Advance (face, glyph, load_flags, &advance))
 		FcAdvanceClustersAdd (&clusters, ucs4, advance);
@@ -2700,7 +2714,7 @@ FcFreeTypeCharSetAndSpacingInternal (FT_Face face, int *spacing)
 	    if (good)
 		FcCharSetAddChar (fcs, ucs4);
 
-	    if (fold && !clusters.overflow) {
+	    if (fold && !clusters.overflow && !clusters.done) {
 		FT_Pos advance = 0;
 		if (!FT_Get_Advance (face, glyph, advance_flags, &advance))
 		    FcAdvanceClustersAdd (&clusters, ucs4, advance);
