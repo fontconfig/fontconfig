@@ -329,7 +329,8 @@ FcValueListEqual (FcValueListPtr la, FcValueListPtr lb)
 	return FcTrue;
 
     while (la && lb) {
-	if (!FcValueEqual (la->value, lb->value))
+	if (!FcValueEqual (FcValueCanonicalize (&la->value),
+	                   FcValueCanonicalize (&lb->value)))
 	    return FcFalse;
 	la = FcValueListNext (la);
 	lb = FcValueListNext (lb);
