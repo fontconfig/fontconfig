@@ -329,7 +329,7 @@ impl<'a> AttributesToPattern<'a> {
         let mut ascii_count: i64 = 0;
         let mut ascii_varies = false;
 
-        'collect: for (codepoint, advance) in advances {
+        for (codepoint, advance) in advances {
             if advance <= 0.0 {
                 continue;
             }
@@ -344,24 +344,35 @@ impl<'a> AttributesToPattern<'a> {
                 }
                 ascii_count += 1;
             }
-            if overflow {
-                continue;
-            }
-            for (i, v) in value.iter().enumerate() {
-                if approximately_equal(advance, *v) {
-                    count[i] += 1;
-                    total += 1;
-                    continue 'collect;
+            if !overflow {
+                let mut matched = false;
+                for (i, v) in value.iter().enumerate() {
+                    if approximately_equal(advance, *v) {
+                        count[i] += 1;
+                        total += 1;
+                        matched = true;
+                        break;
+                    }
+                }
+                if !matched {
+                    if value.len() >= MAX_CLUSTERS {
+                        // Far more distinct widths than any cell-grid font: proportional.
+                        overflow = true;
+                    } else {
+                        value.push(advance);
+                        count.push(1);
+                        total += 1;
+                    }
                 }
             }
-            if value.len() >= MAX_CLUSTERS {
-                // Far more distinct widths than any cell-grid font: proportional.
-                overflow = true;
-                continue;
+            // Early-out (mirrors `done` in src/fcfreetype.c): once the ASCII
+            // letters/digits vary with >= 3 distinct advances, the font cannot
+            // pass the monospaced-ASCII gate, so the result is forced
+            // PROPORTIONAL and no further glyph can change it.  Stop pulling
+            // advances (the iterator is lazy) instead of walking the whole cmap.
+            if ascii_varies && value.len() >= 3 {
+                break;
             }
-            value.push(advance);
-            count.push(1);
-            total += 1;
         }
 
         // Stage 1 -- legacy classification, preserved verbatim.
