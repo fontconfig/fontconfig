@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use fontconfig_bindings::{FcPattern, FC_SPACING_PROPORTIONAL};
+use fontconfig_bindings::FC_SPACING_PROPORTIONAL;
 
 use crate::attributes::spacing_from_advances;
 use crate::bitmap::{
@@ -35,7 +35,7 @@ use crate::bitmap::{
     derive_xlfd_slant, derive_xlfd_spacing, derive_xlfd_style, derive_xlfd_weight,
     derive_xlfd_width, file_stem_or_unknown, BitmapPatternInfo, XlfdProp,
 };
-use crate::pattern_bindings::fc_wrapper::FcCharSetWrapper;
+use crate::pattern_bindings::fc_wrapper::{FcCharSetWrapper, FcPatternWrapper};
 
 /// Checks if bytes begin with a BDF header (`STARTFONT`).
 pub fn is_bdf(data: &[u8]) -> bool {
@@ -52,7 +52,7 @@ fn parse_quoted_or_raw(s: &str) -> &str {
 }
 
 /// Builds a Fontconfig pattern for a BDF font.
-pub fn build_pattern_for_bdf(data: &[u8], font_file: &Path) -> Option<*mut FcPattern> {
+pub fn build_pattern_for_bdf(data: &[u8], font_file: &Path) -> Option<FcPatternWrapper> {
     if !is_bdf(data) {
         return None;
     }
@@ -237,11 +237,8 @@ mod tests {
             DWIDTH\t6 0\n\
             ENDCHAR\n\
             ENDFONT\n";
-        let pat = build_pattern_for_bdf(data, Path::new("test.bdf"))
+        let _pat = build_pattern_for_bdf(data, Path::new("test.bdf"))
             .expect("BDF with Latin-1 bytes and tab-separated properties should parse");
-        unsafe {
-            fcint_bindings::FcPatternDestroy(pat as *mut fcint_bindings::FcPattern);
-        }
     }
 
     #[test]
@@ -271,14 +268,13 @@ mod tests {
         unsafe {
             let mut spacing = -1i32;
             let res = fcint_bindings::FcPatternObjectGetInteger(
-                pat as *const fcint_bindings::FcPattern,
+                pat.as_ptr(),
                 fcint_bindings::FC_SPACING_OBJECT as i32,
                 0,
                 &mut spacing,
             );
             assert_eq!(res, fcint_bindings::_FcResult_FcResultMatch);
             assert_eq!(spacing, fontconfig_bindings::FC_SPACING_DUAL as i32);
-            fcint_bindings::FcPatternDestroy(pat as *mut fcint_bindings::FcPattern);
         }
 
         // ISO646.1991/IRV BDF with uniform DWIDTH -> accepted, FC_SPACING_MONO (100)
@@ -302,14 +298,13 @@ mod tests {
         unsafe {
             let mut spacing = -1i32;
             let res = fcint_bindings::FcPatternObjectGetInteger(
-                pat as *const fcint_bindings::FcPattern,
+                pat.as_ptr(),
                 fcint_bindings::FC_SPACING_OBJECT as i32,
                 0,
                 &mut spacing,
             );
             assert_eq!(res, fcint_bindings::_FcResult_FcResultMatch);
             assert_eq!(spacing, fontconfig_bindings::FC_SPACING_MONO as i32);
-            fcint_bindings::FcPatternDestroy(pat as *mut fcint_bindings::FcPattern);
         }
 
         // Missing charset + no PIXEL_SIZE -> accepted with filename stem as family
@@ -330,7 +325,7 @@ mod tests {
         unsafe {
             let mut fam: *mut fcint_bindings::FcChar8 = std::ptr::null_mut();
             let res = fcint_bindings::FcPatternObjectGetString(
-                pat as *const fcint_bindings::FcPattern,
+                pat.as_ptr(),
                 fcint_bindings::FC_FAMILY_OBJECT as i32,
                 0,
                 &mut fam,
@@ -342,7 +337,6 @@ mod tests {
                     .unwrap(),
                 "deccurs"
             );
-            fcint_bindings::FcPatternDestroy(pat as *mut fcint_bindings::FcPattern);
         }
 
         // Non-Unicode charset + PIXEL_SIZE -> rejected

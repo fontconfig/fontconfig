@@ -59,7 +59,10 @@ use fcint_bindings::{
 };
 
 use font_types::Tag;
-use pattern_bindings::{fc_wrapper::FcLangSetWrapper, FcPatternBuilder, PatternElement};
+use pattern_bindings::{
+    fc_wrapper::{FcLangSetWrapper, FcPatternWrapper},
+    FcPatternBuilder, PatternElement,
+};
 use skrifa::MetadataProvider;
 use std::str::FromStr;
 
@@ -75,7 +78,7 @@ use std::{
     os::unix::ffi::OsStrExt,
 };
 
-use instance_enumerate::{all_instances, fonts_and_indices};
+use instance_enumerate::{fonts_for_id, instances_for_font};
 
 /// Path normalization similar to FcStrCanonAbsoluteFilename.
 /// # Safety
@@ -138,13 +141,21 @@ fn decode_woff2(bytes: &[u8]) -> Option<Vec<u8>> {
 /// similar to the job that FreeType performs.
 ///
 /// # Safety
-/// * At this point, the font file path is not dereferenced.
-/// * In this initial sanity check mock call, only one empty pattern
-///   is added to the FontSet, which is null checked, which is sound.
+/// * `font_file` must be null or a valid null-terminated C string.
+/// * `count` must be null or a valid writable pointer.
+/// * `font_set` must be null or a valid `FcFontSet` pointer.
 pub unsafe extern "C" fn add_patterns_to_fontset(
     font_file: *const libc::c_char,
+    id: libc::c_uint,
+    count: *mut libc::c_int,
     font_set: *mut FcFontSet,
-) -> libc::c_int {
+) -> libc::c_uint {
+    if !count.is_null() {
+        unsafe { *count = 0 };
+    }
+    if font_file.is_null() {
+        return 0;
+    }
     let font_path = unsafe { font_path_from_c_str(font_file).unwrap_or_default() };
 
     // Reuse the allocation across files in a directory scan. An unusually
@@ -155,7 +166,7 @@ pub unsafe extern "C" fn add_patterns_to_fontset(
     }
     let mut bytes = READ_BUFFER.take();
     let result = match File::open(&font_path).and_then(|mut file| file.read_to_end(&mut bytes)) {
-        Ok(_) => unsafe { add_patterns_from_bytes(&font_path, &bytes, font_set) },
+        Ok(_) => unsafe { add_patterns_from_bytes(&font_path, &bytes, id, count, font_set) },
         Err(_) => 0,
     };
     if bytes.capacity() <= MAX_RETAINED_CAPACITY {
@@ -165,28 +176,43 @@ pub unsafe extern "C" fn add_patterns_to_fontset(
     result
 }
 
-unsafe fn add_patterns_or_destroy(
+const QUERY_ALL_ID: u32 = u32::MAX;
+
+unsafe fn add_patterns_to_set(
     font_set: *mut FcFontSet,
-    patterns: impl IntoIterator<Item = *mut FcPattern>,
-) -> libc::c_int {
-    let mut added = 0;
+    patterns: impl IntoIterator<Item = FcPatternWrapper>,
+) -> u32 {
+    let mut added: u32 = 0;
     for pattern in patterns {
-        unsafe {
-            if FcFontSetAdd(font_set, pattern) != 0 {
-                added += 1;
-            } else {
-                fcint_bindings::FcPatternDestroy(pattern as *mut fcint_bindings::FcPattern);
-            }
+        if font_set.is_null() {
+            added += 1;
+        } else if unsafe { FcFontSetAdd(font_set, pattern.as_ptr() as *mut FcPattern) } != 0 {
+            let _ = pattern.into_raw();
+            added += 1;
         }
     }
-    (added > 0) as libc::c_int
+    added
 }
 
 unsafe fn add_patterns_from_bytes(
     font_path: &Path,
     bytes: &[u8],
+    id: u32,
+    count: *mut libc::c_int,
     font_set: *mut FcFontSet,
-) -> libc::c_int {
+) -> u32 {
+    let (face_index, instance_num) = if id == QUERY_ALL_ID {
+        (None, None)
+    } else {
+        (Some(id & 0xFFFF), Some(id >> 16))
+    };
+
+    let set_count = |n: usize| {
+        if !count.is_null() {
+            unsafe { *count = n as libc::c_int };
+        }
+    };
+
     let decoded_woff_bytes: Option<Vec<u8>> = if bytes.starts_with(b"wOF2") {
         #[cfg(have_woff2)]
         {
@@ -210,51 +236,94 @@ unsafe fn add_patterns_from_bytes(
     };
 
     let font_bytes = decoded_woff_bytes.as_deref().unwrap_or(bytes);
-    let fileref = FileRef::new(font_bytes).ok();
+    if let Ok(fileref) = FileRef::new(font_bytes) {
+        let (num_faces, fonts) = fonts_for_id(fileref, face_index);
+        if fonts.is_empty() {
+            return 0;
+        }
 
-    let fonts = fonts_and_indices(fileref);
-
-    let mut patterns_added: u32 = 0;
-    for (font, ttc_index) in fonts {
-        for pattern in build_patterns_for_font(&font, font_path, bytes, ttc_index) {
-            unsafe {
-                if FcFontSetAdd(font_set, pattern) == 0 {
-                    return 0;
-                }
-                patterns_added += 1;
+        let mut patterns_added: u32 = 0;
+        let mut any_valid_face = false;
+        for (font, ttc_index) in fonts {
+            if let Some(patterns) =
+                build_patterns_for_font(&font, font_path, bytes, ttc_index, instance_num)
+            {
+                any_valid_face = true;
+                patterns_added += unsafe { add_patterns_to_set(font_set, patterns) };
             }
         }
-    }
 
-    if patterns_added > 0 {
-        return 1;
+        if any_valid_face {
+            set_count(num_faces);
+        }
+        return patterns_added;
     }
 
     if type1::is_type1(bytes) {
-        return type1::build_pattern_for_type1(bytes, font_path)
-            .map_or(0, |pattern| unsafe { FcFontSetAdd(font_set, pattern) });
+        if face_index.is_some_and(|i| i != 0) {
+            return 0;
+        }
+        let Some(pattern) = type1::build_pattern_for_type1(bytes, font_path) else {
+            return 0;
+        };
+        set_count(1);
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, [pattern]) };
     }
 
     if pcf::is_pcf(bytes) {
-        return pcf::build_patterns_for_pcf(bytes, font_path)
-            .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
+        if face_index.is_some_and(|i| i != 0) {
+            return 0;
+        }
+        let Some(patterns) = pcf::build_patterns_for_pcf(bytes, font_path) else {
+            return 0;
+        };
+        set_count(patterns.len());
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, patterns) };
     }
 
     if bdf::is_bdf(bytes) {
-        return unsafe {
-            add_patterns_or_destroy(font_set, bdf::build_pattern_for_bdf(bytes, font_path))
+        if face_index.is_some_and(|i| i != 0) {
+            return 0;
+        }
+        let Some(pattern) = bdf::build_pattern_for_bdf(bytes, font_path) else {
+            return 0;
         };
+        set_count(1);
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, [pattern]) };
     }
 
     if winfnt::is_winfnt(bytes) {
-        return winfnt::build_patterns_for_winfnt(bytes, font_path)
-            .map_or(0, |patterns| unsafe { add_patterns_or_destroy(font_set, patterns) });
+        let Some((num_faces, patterns)) =
+            winfnt::build_patterns_for_winfnt(bytes, font_path, face_index.map(|i| i as usize))
+        else {
+            return 0;
+        };
+        set_count(num_faces);
+        if instance_num.is_some_and(|n| n != 0) {
+            return 0;
+        }
+        return unsafe { add_patterns_to_set(font_set, patterns) };
     }
 
     // Fontations does not natively understand WOFF/WOFF2 compressed files;
     // if we are asked to scan one of those, only add wrapper information
     // and filename.
-    try_append_woff_pattern(font_set, bytes, font_path).is_some() as libc::c_int
+    if face_index.is_some_and(|i| i != 0) || instance_num.is_some_and(|n| n != 0) {
+        return 0;
+    }
+    build_woff_pattern(bytes, font_path).map_or(0, |pattern| {
+        set_count(1);
+        unsafe { add_patterns_to_set(font_set, [pattern]) }
+    })
 }
 
 /// Used for controlling FontConfig's behavior per font instance.
@@ -269,7 +338,7 @@ enum InstanceMode {
     Variable,
 }
 
-fn try_append_woff_pattern(font_set: *mut FcFontSet, bytes: &[u8], font_file: &Path) -> Option<()> {
+fn build_woff_pattern(bytes: &[u8], font_file: &Path) -> Option<FcPatternWrapper> {
     let wrapper = (match bytes.get(0..4) {
         Some(b"wOFF") => CString::new("WOFF").ok(),
         Some(b"wOF2") => CString::new("WOFF2").ok(),
@@ -283,9 +352,7 @@ fn try_append_woff_pattern(font_set: *mut FcFontSet, bytes: &[u8], font_file: &P
     ));
     add_font_file_name(&mut pattern, font_file);
 
-    pattern.create_fc_pattern().map(|p| {
-        unsafe { FcFontSetAdd(font_set, p.into_raw() as *mut FcPattern) };
-    })
+    pattern.create_fc_pattern()
 }
 
 fn has_one_of_tables<I>(font_ref: &FontRef, tags: I) -> bool
@@ -325,7 +392,8 @@ fn build_patterns_for_font(
     font_file: &Path,
     raw_file_bytes: &[u8],
     ttc_index: Option<i32>,
-) -> Vec<*mut FcPattern> {
+    instance_num: Option<u32>,
+) -> Option<Vec<FcPatternWrapper>> {
     let mut pattern = FcPatternBuilder::new();
 
     let has_glyf = has_one_of_tables(font, ["glyf"]);
@@ -340,13 +408,18 @@ fn build_patterns_for_font(
         match font.cff() {
             Ok(cff) => {
                 if cff.header().major() != 1 {
-                    return vec![];
+                    return None;
                 }
             }
             Err(_) => {
-                return vec![];
+                return None;
             }
         }
+    }
+
+    let instances: Vec<InstanceMode> = instances_for_font(font, instance_num).collect();
+    if instances.is_empty() {
+        return Some(vec![]);
     }
 
     // Color and Outlines
@@ -462,29 +535,30 @@ fn build_patterns_for_font(
     // default instance, each named instance, and a separate one for the
     // "variable instance", which may contain ranges for pattern elements that
     // describe variable aspects, such as weight of the font.
-    all_instances(font)
-        .flat_map(move |instance_mode| {
-            let mut instance_pattern = pattern.clone();
+    Some(
+        instances
+            .into_iter()
+            .flat_map(move |instance_mode| {
+                let mut instance_pattern = pattern.clone();
 
-            // Family, full name, postscript name, etc.
-            // Includes adding style name to the pattern, which is then used by append_style_elements.
-            add_names(font, font_file, instance_mode, &mut instance_pattern).ok()?;
+                // Family, full name, postscript name, etc.
+                // Includes adding style name to the pattern, which is then used by append_style_elements.
+                add_names(font, font_file, instance_mode, &mut instance_pattern).ok()?;
 
-            // Style names: fcfreetype adds TT_NAME_ID_WWS_SUBFAMILY, TT_NAME_ID_TYPOGRAPHIC_SUBFAMILY,
-            // TT_NAME_ID_FONT_SUBFAMILY as FC_STYLE_OBJECT, FC_STYLE_OBJECT_LANG unless a named instance
-            // is added,then the instance's name id is used as FC_STYLE_OBJECT.
-            append_style_elements(font, instance_mode, ttc_index, &mut instance_pattern);
+                // Style names: fcfreetype adds TT_NAME_ID_WWS_SUBFAMILY, TT_NAME_ID_TYPOGRAPHIC_SUBFAMILY,
+                // TT_NAME_ID_FONT_SUBFAMILY as FC_STYLE_OBJECT, FC_STYLE_OBJECT_LANG unless a named instance
+                // is added,then the instance's name id is used as FC_STYLE_OBJECT.
+                append_style_elements(font, instance_mode, ttc_index, &mut instance_pattern);
 
-            instance_pattern
-                .create_fc_pattern()
-                .map(|wrapper| wrapper.into_raw() as *mut FcPattern)
-        })
-        .collect::<Vec<_>>()
+                instance_pattern.create_fc_pattern()
+            })
+            .collect::<Vec<_>>(),
+    )
 }
 
 #[cfg(test)]
 mod test {
-    use crate::add_patterns_to_fontset;
+    use crate::{add_patterns_to_fontset, QUERY_ALL_ID};
     use fontconfig_bindings::{FcFontSetCreate, FcFontSetDestroy};
     use std::ffi::CString;
 
@@ -492,8 +566,58 @@ mod test {
     fn empty_filename_pattern_construction() {
         unsafe {
             let font_set = FcFontSetCreate();
-            assert!(add_patterns_to_fontset(CString::new("").unwrap().into_raw(), font_set) == 0);
+            let mut count: libc::c_int = -1;
+            let empty = CString::new("").unwrap();
+            assert_eq!(
+                add_patterns_to_fontset(empty.as_ptr(), QUERY_ALL_ID, &mut count, font_set),
+                0
+            );
+            assert_eq!(count, 0);
             FcFontSetDestroy(font_set);
+        }
+    }
+
+    #[test]
+    fn query_by_id_and_count() {
+        let font_path = std::path::Path::new("../test/no_family_name.ttf");
+        if !font_path.exists() {
+            return;
+        }
+        let c_path = CString::new(font_path.to_str().unwrap()).unwrap();
+        unsafe {
+            let font_set = FcFontSetCreate();
+            let mut count: libc::c_int = -1;
+            assert_eq!(
+                add_patterns_to_fontset(c_path.as_ptr(), QUERY_ALL_ID, &mut count, font_set),
+                1
+            );
+            assert_eq!(count, 1);
+            assert_eq!((*font_set).nfont, 1);
+            FcFontSetDestroy(font_set);
+
+            // Null font_set still counts patterns and sets face count.
+            count = -1;
+            assert_eq!(
+                add_patterns_to_fontset(c_path.as_ptr(), 0, &mut count, std::ptr::null_mut()),
+                1
+            );
+            assert_eq!(count, 1);
+
+            // Out-of-range face index returns 0 with count 0.
+            count = -1;
+            assert_eq!(
+                add_patterns_to_fontset(c_path.as_ptr(), 1, &mut count, std::ptr::null_mut()),
+                0
+            );
+            assert_eq!(count, 0);
+
+            // Out-of-range instance on valid face 0 returns 0 with count 1.
+            count = -1;
+            assert_eq!(
+                add_patterns_to_fontset(c_path.as_ptr(), 0x10000, &mut count, std::ptr::null_mut()),
+                0
+            );
+            assert_eq!(count, 1);
         }
     }
 

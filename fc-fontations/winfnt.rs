@@ -28,12 +28,12 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use fontconfig_bindings::{
-    FcPattern, FC_SLANT_ITALIC, FC_SLANT_ROMAN, FC_SPACING_MONO, FC_WEIGHT_BOLD,
-    FC_WEIGHT_MEDIUM, FC_WIDTH_NORMAL,
+    FC_SLANT_ITALIC, FC_SLANT_ROMAN, FC_SPACING_MONO, FC_WEIGHT_BOLD, FC_WEIGHT_MEDIUM,
+    FC_WIDTH_NORMAL,
 };
 
 use crate::bitmap::{build_bitmap_pattern, file_stem_or_unknown, BitmapPatternInfo};
-use crate::pattern_bindings::fc_wrapper::FcCharSetWrapper;
+use crate::pattern_bindings::fc_wrapper::{FcCharSetWrapper, FcPatternWrapper};
 
 const RT_FONT: u16 = 0x8008;
 
@@ -434,7 +434,7 @@ fn build_pattern_for_face(
     fnt_data: &[u8],
     index: usize,
     font_file: &Path,
-) -> Option<*mut FcPattern> {
+) -> Option<FcPatternWrapper> {
     let header = WinFntHeader::parse(fnt_data)?;
     let index = i32::try_from(index).ok()?;
 
@@ -503,11 +503,23 @@ fn build_pattern_for_face(
     })
 }
 
-/// Builds Fontconfig patterns for all faces in a Windows FNT/FON font file.
-pub fn build_patterns_for_winfnt(data: &[u8], font_file: &Path) -> Option<Vec<*mut FcPattern>> {
+/// Builds Fontconfig patterns for all faces (or a single face when `face_index` is given)
+/// in a Windows FNT/FON font file, returning the total face count alongside the patterns.
+pub fn build_patterns_for_winfnt(
+    data: &[u8],
+    font_file: &Path,
+    face_index: Option<usize>,
+) -> Option<(usize, Vec<FcPatternWrapper>)> {
     let fnt_slices = extract_fnts(data);
-    if fnt_slices.is_empty() {
+    let num_faces = fnt_slices.len();
+    if num_faces == 0 {
         return None;
+    }
+
+    if let Some(index) = face_index {
+        let slice = fnt_slices.get(index)?;
+        let pattern = build_pattern_for_face(slice, index, font_file)?;
+        return Some((num_faces, vec![pattern]));
     }
 
     let mut patterns = Vec::new();
@@ -520,7 +532,7 @@ pub fn build_patterns_for_winfnt(data: &[u8], font_file: &Path) -> Option<Vec<*m
     if patterns.is_empty() {
         None
     } else {
-        Some(patterns)
+        Some((num_faces, patterns))
     }
 }
 
@@ -584,14 +596,11 @@ mod tests {
         let data = make_synthetic_fnt(b"Caf\xe9\0");
         let header = WinFntHeader::parse(&data).expect("non-UTF-8 face name should parse");
         assert_eq!(header.face_name, b"Caf\xe9");
-        let patterns = build_patterns_for_winfnt(&data, Path::new("cafe.fnt"))
+        let (num_faces, patterns) = build_patterns_for_winfnt(&data, Path::new("cafe.fnt"), None)
             .expect("pattern should build for non-UTF-8 face name");
+        assert_eq!(num_faces, 1);
         assert_eq!(patterns.len(), 1);
-        for pat in patterns {
-            unsafe {
-                fcint_bindings::FcPatternDestroy(pat as *mut fcint_bindings::FcPattern);
-            }
-        }
+        assert!(build_patterns_for_winfnt(&data, Path::new("cafe.fnt"), Some(1)).is_none());
     }
 
     #[test]

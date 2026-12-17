@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use fontconfig_bindings::{FcPattern, FC_SPACING_MONO, FC_SPACING_PROPORTIONAL};
+use fontconfig_bindings::{FC_SPACING_MONO, FC_SPACING_PROPORTIONAL};
 
 use crate::attributes::spacing_from_advances;
 use crate::bitmap::{
@@ -35,7 +35,7 @@ use crate::bitmap::{
     derive_xlfd_slant, derive_xlfd_spacing, derive_xlfd_style, derive_xlfd_weight,
     derive_xlfd_width, file_stem_or_unknown, BitmapPatternInfo, XlfdProp,
 };
-use crate::pattern_bindings::fc_wrapper::FcCharSetWrapper;
+use crate::pattern_bindings::fc_wrapper::{FcCharSetWrapper, FcPatternWrapper};
 
 const PCF_PROPERTIES: u32 = 1 << 0;
 const PCF_ACCELERATORS: u32 = 1 << 1;
@@ -355,7 +355,7 @@ fn format_pcf_family(
 }
 
 /// Builds Fontconfig patterns for a PCF bitmap font.
-pub fn build_patterns_for_pcf(data: &[u8], font_file: &Path) -> Option<Vec<*mut FcPattern>> {
+pub fn build_patterns_for_pcf(data: &[u8], font_file: &Path) -> Option<Vec<FcPatternWrapper>> {
     let tables = parse_toc(data)?;
 
     let props_entry = tables.iter().find(|t| t.type_ == PCF_PROPERTIES)?;
@@ -418,11 +418,6 @@ mod tests {
         assert!(is_pcf(&bytes));
         let patterns = build_patterns_for_pcf(&bytes, p);
         assert!(patterns.is_some(), "Failed to parse 4x6.pcf");
-        for pat in patterns.unwrap() {
-            unsafe {
-                fcint_bindings::FcPatternDestroy(pat as *mut fcint_bindings::FcPattern);
-            }
-        }
     }
 
     #[test]

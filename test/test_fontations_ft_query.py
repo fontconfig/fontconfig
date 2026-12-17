@@ -24,19 +24,23 @@ def fctest():
     return FcTest()
 
 
-def compare_fontations_freetype(fctest, font_file, ret_code_behavior: RetCodeBehavior):
+def compare_fontations_freetype(
+    fctest, font_file, ret_code_behavior: RetCodeBehavior, extra_args=None
+):
     font_path = Path(font_file)
 
     if not font_path.exists():
         # Skip if file missing
         pytest.skip(f"Font file not found: {font_file}")
 
-    for ret_ft, stdout_ft, stderr_ft in fctest.run_query([font_file]):
+    args = list(extra_args or []) + [font_file]
+    fctest.with_fontations = False
+    for ret_ft, stdout_ft, stderr_ft in fctest.run_query(args):
         if ret_code_behavior == RetCodeBehavior.MUST_BE_ZERO:
             assert ret_ft == 0, stderr_ft
         result_freetype = stdout_ft.strip().splitlines()
     fctest.with_fontations = True
-    for ret_fontations, stdout_fontations, stderr_fontations in fctest.run_query([font_file]):
+    for ret_fontations, stdout_fontations, stderr_fontations in fctest.run_query(args):
         if ret_code_behavior == RetCodeBehavior.MUST_BE_ZERO:
             assert ret_fontations == 0, stderr_fontations
         result_fontations = stdout_fontations.strip().splitlines()
@@ -147,3 +151,118 @@ def test_fontations_freetype_fcquery_equal_woff2(fctest, parametrized_external_f
     _compare_woff_equivalence(
         fctest, parametrized_external_font, ".woff2", "WOFF2", "HAVE_LIBWOFF2DEC"
     )
+
+
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_MATCH),
+        ("0x10000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_opentype(fctest, face_id, behavior):
+    font_path = str(Path(fctest.srcdir) / "test" / "no_family_name.ttf")
+    compare_fontations_freetype(fctest, font_path, behavior, extra_args=["-i", face_id])
+
+
+@pytest.mark.network
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("0x10000", RetCodeBehavior.MUST_BE_ZERO),
+        ("0x40000", RetCodeBehavior.MUST_MATCH),
+        ("0x80000000", RetCodeBehavior.MUST_BE_ZERO),
+        ("0x1000000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_variable(fctest, face_id, behavior):
+    roboto_flex = str(
+        Path(fctest.builddir)
+        / "testfonts"
+        / "roboto-flex-fonts/fonts/variable/RobotoFlex[GRAD,XOPQ,XTRA,YOPQ,YTAS,YTDE,YTFI,YTLC,YTUC,opsz,slnt,wdth,wght].ttf"
+    )
+    compare_fontations_freetype(
+        fctest, roboto_flex, behavior, extra_args=["-i", face_id]
+    )
+
+
+@pytest.mark.network
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_BE_ZERO),
+        ("99", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_ttc(fctest, face_id, behavior):
+    ttc_font = str(
+        Path(fctest.builddir)
+        / "testfonts"
+        / "noto-cjk-20210501/NotoSansCJK-Regular.ttc"
+    )
+    compare_fontations_freetype(
+        fctest,
+        ttc_font,
+        behavior,
+        extra_args=["-i", face_id, "-f", "%{index}:%{family[0]}:%{style[0]}\n"],
+    )
+
+
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_MATCH),
+        ("0x10000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_type1(fctest, face_id, behavior):
+    if not type1_fonts:
+        pytest.skip("No Type 1 test fonts found")
+    compare_fontations_freetype(
+        fctest, type1_fonts[0], behavior, extra_args=["-i", face_id]
+    )
+
+
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_MATCH),
+        ("0x10000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_pcf(fctest, face_id, behavior):
+    font_path = str(Path(fctest.srcdir) / "test" / "4x6.pcf")
+    compare_fontations_freetype(fctest, font_path, behavior, extra_args=["-i", face_id])
+
+
+@pytest.mark.network
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_MATCH),
+        ("0x10000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_bdf(fctest, face_id, behavior):
+    font_path = str(Path(fctest.builddir) / "bitmaptestfonts" / "4x6.bdf")
+    compare_fontations_freetype(fctest, font_path, behavior, extra_args=["-i", face_id])
+
+
+@pytest.mark.network
+@pytest.mark.parametrize(
+    "face_id,behavior",
+    [
+        ("0", RetCodeBehavior.MUST_BE_ZERO),
+        ("1", RetCodeBehavior.MUST_MATCH),
+        ("0x10000", RetCodeBehavior.MUST_MATCH),
+    ],
+)
+def test_fontations_freetype_fcquery_by_id_winfnt(fctest, face_id, behavior):
+    font_path = str(Path(fctest.builddir) / "bitmaptestfonts" / "coure.fon")
+    compare_fontations_freetype(fctest, font_path, behavior, extra_args=["-i", face_id])

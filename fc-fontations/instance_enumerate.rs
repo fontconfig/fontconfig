@@ -74,6 +74,58 @@ pub fn enumerate_named_instances<'a>(f: &'a FontRef) -> impl Iterator<Item = Ins
         })
 }
 
+pub fn fonts_for_id(
+    file_ref: FileRef<'_>,
+    face_index: Option<u32>,
+) -> (usize, Vec<(FontRef<'_>, Option<i32>)>) {
+    match (file_ref, face_index) {
+        (Font(font), None | Some(0)) => (1, vec![(font, None)]),
+        (Font(_), Some(_)) => (0, vec![]),
+        (Collection(collection), None) => {
+            let num_faces = collection.len() as usize;
+            let fonts = fonts_and_indices(Some(Collection(collection))).collect();
+            (num_faces, fonts)
+        }
+        (Collection(collection), Some(idx)) => match collection.get(idx) {
+            Ok(font) => (collection.len() as usize, vec![(font, Some(idx as i32))]),
+            Err(_) => (0, vec![]),
+        },
+    }
+}
+
+/// Selects instances for a font matching `FcFreeTypeQueryAll` `id >> 16` semantics:
+/// `None` yields all instances, `Some(0)` yields the default instance,
+/// `Some(0x8000)` yields the variable instance (if variable), and `Some(n)`
+/// yields the `(n - 1)`th named instance unless it coincides with the default.
+pub fn instances_for_font<'a>(
+    f: &'a FontRef,
+    instance_num: Option<u32>,
+) -> Box<dyn Iterator<Item = InstanceMode> + 'a> {
+    match instance_num {
+        None => all_instances(f),
+        Some(0) => Box::new(std::iter::once(InstanceMode::Default)),
+        Some(0x8000) => {
+            if f.axes().is_empty() {
+                Box::new(std::iter::empty())
+            } else {
+                Box::new(std::iter::once(InstanceMode::Variable))
+            }
+        }
+        Some(n) => {
+            let idx = (n - 1) as usize;
+            let Some(instance) = f.named_instances().get(idx) else {
+                return Box::new(std::iter::empty());
+            };
+            let default_coords = f.axes().iter().map(|axis| axis.default_value());
+            if instance.user_coords().eq(default_coords) {
+                Box::new(std::iter::empty())
+            } else {
+                Box::new(std::iter::once(Named(idx as i32)))
+            }
+        }
+    }
+}
+
 /// Used for producing the expected set of patterns out of variable fonts.
 /// Produces an iterator over
 /// * the default instance,
@@ -95,7 +147,7 @@ pub fn all_instances<'a>(f: &'a FontRef) -> Box<dyn Iterator<Item = InstanceMode
 #[cfg(test)]
 mod test {
     use crate::{
-        instance_enumerate::{all_instances, fonts_and_indices},
+        instance_enumerate::{all_instances, fonts_and_indices, instances_for_font},
         InstanceMode,
     };
 
@@ -157,7 +209,23 @@ mod test {
                 .zip(EXPECTED_INSTANCES.iter())
                 .for_each(|(instance, expected_instance)| {
                     assert_eq!(instance, *expected_instance);
-                })
+                });
+
+            assert_eq!(
+                instances_for_font(&font, Some(0)).collect::<Vec<_>>(),
+                vec![InstanceMode::Default]
+            );
+            assert_eq!(
+                instances_for_font(&font, Some(1)).collect::<Vec<_>>(),
+                vec![InstanceMode::Named(0)]
+            );
+            // Named instance index 3 coincides with default coordinates and is skipped.
+            assert!(instances_for_font(&font, Some(4)).next().is_none());
+            assert_eq!(
+                instances_for_font(&font, Some(0x8000)).collect::<Vec<_>>(),
+                vec![InstanceMode::Variable]
+            );
+            assert!(instances_for_font(&font, Some(999)).next().is_none());
         }
     }
 }

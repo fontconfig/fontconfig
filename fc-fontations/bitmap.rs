@@ -30,7 +30,7 @@ use skrifa::bitmap::BitmapStrikes;
 use skrifa::{bitmap::BitmapFormat, FontRef};
 
 use crate::pattern_bindings::{
-    fc_wrapper::{FcCharSetWrapper, FcLangSetWrapper},
+    fc_wrapper::{FcCharSetWrapper, FcLangSetWrapper, FcPatternWrapper},
     FcPatternBuilder, PatternElement,
 };
 use crate::style_consts::{contains_decorative, contains_slant, contains_weight, contains_width};
@@ -45,10 +45,10 @@ use fcint_bindings::{
     FC_WEIGHT_OBJECT, FC_WIDTH_OBJECT,
 };
 use fontconfig_bindings::{
-    FcPattern, FC_SLANT_ITALIC, FC_SLANT_OBLIQUE, FC_SLANT_ROMAN, FC_SPACING_CHARCELL,
-    FC_SPACING_MONO, FC_SPACING_PROPORTIONAL, FC_WEIGHT_MEDIUM, FC_WIDTH_CONDENSED,
-    FC_WIDTH_EXPANDED, FC_WIDTH_EXTRACONDENSED, FC_WIDTH_EXTRAEXPANDED, FC_WIDTH_NORMAL,
-    FC_WIDTH_SEMICONDENSED, FC_WIDTH_SEMIEXPANDED, FC_WIDTH_ULTRACONDENSED, FC_WIDTH_ULTRAEXPANDED,
+    FC_SLANT_ITALIC, FC_SLANT_OBLIQUE, FC_SLANT_ROMAN, FC_SPACING_CHARCELL, FC_SPACING_MONO,
+    FC_SPACING_PROPORTIONAL, FC_WEIGHT_MEDIUM, FC_WIDTH_CONDENSED, FC_WIDTH_EXPANDED,
+    FC_WIDTH_EXTRACONDENSED, FC_WIDTH_EXTRAEXPANDED, FC_WIDTH_NORMAL, FC_WIDTH_SEMICONDENSED,
+    FC_WIDTH_SEMIEXPANDED, FC_WIDTH_ULTRACONDENSED, FC_WIDTH_ULTRAEXPANDED,
 };
 
 pub fn add_pixel_size(pattern: &mut FcPatternBuilder, font: &FontRef) {
@@ -308,7 +308,7 @@ pub(crate) struct BitmapPatternInfo<'a> {
     pub charset: FcCharSetWrapper,
 }
 
-pub(crate) fn build_bitmap_pattern(info: BitmapPatternInfo<'_>) -> Option<*mut FcPattern> {
+pub(crate) fn build_bitmap_pattern(info: BitmapPatternInfo<'_>) -> Option<FcPatternWrapper> {
     let mut pattern = FcPatternBuilder::new();
 
     let path_str = info.font_file.to_string_lossy().into_owned();
@@ -442,7 +442,5 @@ pub(crate) fn build_bitmap_pattern(info: BitmapPatternInfo<'_>) -> Option<*mut F
         pattern.append_element(PatternElement::new(FC_LANG_OBJECT as i32, langset.into()));
     }
 
-    pattern
-        .create_fc_pattern()
-        .map(|wrapper| wrapper.into_raw() as *mut FcPattern)
+    pattern.create_fc_pattern()
 }
