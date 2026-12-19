@@ -738,6 +738,8 @@ t_alpine:edge:standard build:
     - .build@template
     - .fdo.distribution-image@alpine
     - .fc_artifacts
+  dependencies:
+    - alpine:edge@container-prep
   variables:
     FC_DISTRO_NAME: alpine
     FDO_DISTRIBUTION_VERSION: 'edge'
@@ -754,6 +756,8 @@ t_fedora:rawhide:standard build:
     - .build@template
     - .fdo.distribution-image@fedora
     - .fc_artifacts
+  dependencies:
+    - fedora:rawhide@container-prep
   variables:
     FC_DISTRO_NAME: fedora
     FDO_DISTRIBUTION_VERSION: 'rawhide'
@@ -770,6 +774,8 @@ t_fedora:45:standard build:
     - .build@template
     - .fdo.distribution-image@fedora
     - .fc_artifacts
+  dependencies:
+    - fedora:45@container-prep
   variables:
     FC_DISTRO_NAME: fedora
     FDO_DISTRIBUTION_VERSION: '45'
@@ -786,6 +792,8 @@ t_fedora:44:standard build:
     - .build@template
     - .fdo.distribution-image@fedora
     - .fc_artifacts
+  dependencies:
+    - fedora:44@container-prep
   variables:
     FC_DISTRO_NAME: fedora
     FDO_DISTRIBUTION_VERSION: '44'
@@ -802,6 +810,8 @@ t_fedora:rawhide:android aarch64:
     - .build@template
     - .fdo.distribution-image@fedora
     - .fc_artifacts
+  dependencies:
+    - fedora:rawhide@container-prep
   variables:
     FC_DISTRO_NAME: fedora
     FDO_DISTRIBUTION_VERSION: 'rawhide'
@@ -822,6 +832,8 @@ t_freebsd:14.4:standard build:
     - .build-in-qemu@template
     - .fdo.distribution-image@freebsd
     - .fc_artifacts
+  dependencies:
+    - freebsd:14.4@container-prep
   variables:
     FC_DISTRO_NAME: freebsd
     FDO_DISTRIBUTION_VERSION: '14.4'
@@ -838,6 +850,8 @@ t_msys2:latest:UCRT64:
     - .build@template
     - .fdo.distribution-image@msys2
     - .fc_artifacts
+  dependencies:
+    - msys2:latest@container-prep
   variables:
     FC_DISTRO_NAME: msys2
     FDO_DISTRIBUTION_VERSION: 'latest'

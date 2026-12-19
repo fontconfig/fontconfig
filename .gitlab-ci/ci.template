@@ -600,6 +600,8 @@ t_{{distro.name}}:{{version}}:{{build.name}}:
 {% endif %}
     - .fdo.distribution-image@{{distro.name}}
     - .fc_artifacts
+  dependencies:
+    - {{distro.name}}:{{version}}@container-prep
   variables:
     FC_DISTRO_NAME: {{distro.name}}
     FDO_DISTRIBUTION_VERSION: '{{version}}'
