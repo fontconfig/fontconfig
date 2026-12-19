@@ -4,6 +4,7 @@
 
 from fctest import FcTest
 from pathlib import Path
+import os
 import pytest
 
 
@@ -13,12 +14,17 @@ def fctest():
 
 
 def compare_validate_backends(fctest, args):
-    fctest.with_fontations = False
-    for ret_ft, stdout_ft, stderr_ft in fctest.run_validate(args):
+    have_freetype = os.getenv("HAVE_FREETYPE", "1") != "0"
+
+    fctest.with_fontations = have_freetype
+    for ret_fontations, stdout_fontations, stderr_fontations in fctest.run_validate(args):
         pass
 
-    fctest.with_fontations = True
-    for ret_fontations, stdout_fontations, stderr_fontations in fctest.run_validate(args):
+    if not have_freetype:
+        return ret_fontations, stdout_fontations, stderr_fontations
+
+    fctest.with_fontations = False
+    for ret_ft, stdout_ft, stderr_ft in fctest.run_validate(args):
         pass
 
     assert ret_ft == ret_fontations, (

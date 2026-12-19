@@ -53,26 +53,37 @@ conf.set('FC_VERSION_MAJOR', fc_version_major)
 conf.set('FC_VERSION_MINOR', fc_version_minor)
 conf.set('FC_VERSION_MICRO', fc_version_micro)
 
-freetype_dep = dependency('freetype2', method: 'pkg-config', version: freetype_req, required: false)
+freetype_opt = get_option('freetype')
+freetype_dep = dependency('', required: false)
+if freetype_opt.allowed()
+  freetype_dep = dependency('freetype2', method: 'pkg-config', version: freetype_req, required: false)
 
-# Preparation for enabling a FreeType-less build, for now, default enable.
-conf.set('ENABLE_FREETYPE', 1)
-
-# Give another shot using CMake
-if not freetype_dep.found()
-  freetype_dep = dependency('freetype', method: 'cmake', version: freetype_req_cmake,
-    fallback: ['freetype2', 'freetype_dep'], default_options: 'werror=false')
+  # Give another shot using CMake
+  if not freetype_dep.found()
+    if freetype_opt.enabled()
+      freetype_dep = dependency('freetype', method: 'cmake', version: freetype_req_cmake,
+        fallback: ['freetype2', 'freetype_dep'], default_options: 'werror=false')
+    else
+      freetype_dep = dependency('freetype', method: 'cmake', version: freetype_req_cmake,
+        required: false)
+    endif
+  endif
 endif
 
-if freetype_dep.type_name() == 'internal'
-  conf.set('FREETYPE_PCF_LONG_FAMILY_NAMES', false)
-else
-  if cc.compiles(files('meson-cc-tests/freetype-pcf-long-family-names.c'),
-		         dependencies: freetype_dep)
-    conf.set('FREETYPE_PCF_LONG_FAMILY_NAMES', true)
-  else
+if freetype_dep.found()
+  conf.set('ENABLE_FREETYPE', 1)
+  if freetype_dep.type_name() == 'internal'
     conf.set('FREETYPE_PCF_LONG_FAMILY_NAMES', false)
+  else
+    if cc.compiles(files('meson-cc-tests/freetype-pcf-long-family-names.c'),
+                   dependencies: freetype_dep)
+      conf.set('FREETYPE_PCF_LONG_FAMILY_NAMES', true)
+    else
+      conf.set('FREETYPE_PCF_LONG_FAMILY_NAMES', false)
+    endif
   endif
+else
+  conf.set('FREETYPE_PCF_LONG_FAMILY_NAMES', false)
 endif
 
 jsonc_dep = dependency('json-c', required: false)
@@ -104,6 +115,10 @@ fontations = get_option('fontations')
 if (fontations.enabled())
   conf.set('ENABLE_FONTATIONS', 1)
   add_languages(['rust'], native: false, required : true)
+endif
+
+if not freetype_dep.found() and not fontations.enabled()
+  error('One of FreeType or Fontations indexing backends must be enabled.')
 endif
 
 woff_opt = get_option('woff')
@@ -204,14 +219,6 @@ check_expat_funcs = [
   ['XML_GetCurrentLineNumber64', {'prefix': '#include <expat.h>', 'dependencies': xml_dep}],
 ]
 
-check_freetype_funcs = [
-  ['FT_Get_BDF_Property', {'dependencies': freetype_dep}],
-  ['FT_Get_PS_Font_Info', {'dependencies': freetype_dep}],
-  ['FT_Has_PS_Glyph_Names', {'dependencies': freetype_dep}],
-  ['FT_Get_X11_Font_Format', {'dependencies': freetype_dep}],
-  ['FT_Done_MM_Var', {'dependencies': freetype_dep}],
-]
-
 check_header_symbols = [
   ['posix_fadvise', 'fcntl.h'],
   ['mkostemp', 'stdlib.h'],
@@ -239,7 +246,10 @@ add_project_arguments('-DHAVE_CONFIG_H', language: 'c')
 
 c_args = []
 
-deps = [freetype_dep, xml_dep]
+deps = [xml_dep]
+if freetype_dep.found()
+  deps += [freetype_dep]
+endif
 if woff_dep.found()
   deps += [woff_dep]
 endif
@@ -315,13 +325,23 @@ else
   check_funcs += check_expat_funcs
 endif
 
-if freetype_dep.type_name() == 'internal'
-  foreach func: check_freetype_funcs
-    name = func[0]
-    conf.set('HAVE_@0@'.format(name.to_upper()), 1)
-  endforeach
-else
-  check_funcs += check_freetype_funcs
+if freetype_dep.found()
+  check_freetype_funcs = [
+    ['FT_Get_BDF_Property', {'dependencies': freetype_dep}],
+    ['FT_Get_PS_Font_Info', {'dependencies': freetype_dep}],
+    ['FT_Has_PS_Glyph_Names', {'dependencies': freetype_dep}],
+    ['FT_Get_X11_Font_Format', {'dependencies': freetype_dep}],
+    ['FT_Done_MM_Var', {'dependencies': freetype_dep}],
+  ]
+
+  if freetype_dep.type_name() == 'internal'
+    foreach func: check_freetype_funcs
+      name = func[0]
+      conf.set('HAVE_@0@'.format(name.to_upper()), 1)
+    endforeach
+  else
+    check_funcs += check_freetype_funcs
+  endif
 endif
 
 foreach check : check_headers
@@ -778,9 +798,11 @@ install_data('fonts.dtd',
 
 fc_headers = [
   fontconfig_h,
-  'fontconfig/fcfreetype.h',
   'fontconfig/fcprivate.h',
 ]
+if freetype_dep.found()
+  fc_headers += ['fontconfig/fcfreetype.h']
+endif
 
 install_headers(fc_headers, subdir: meson.project_name())
 
@@ -805,6 +827,7 @@ summary({
   'Tools': not get_option('tools').disabled(),
   'iconv': found_iconv == 1,
   'XML backend': xmltype,
+  'FreeType support' : freetype_dep.found(),
   'Fontations support' : fontations,
   'WOFF support (Fontations)' : woff_dep.found(),
   'WOFF2 support (Fontations)' : woff2_dep.found(),

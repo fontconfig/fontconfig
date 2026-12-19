@@ -11,6 +11,7 @@ from fctest import (
 )
 from pathlib import Path
 from enum import Enum
+import os
 import pytest
 
 
@@ -34,16 +35,22 @@ def compare_fontations_freetype(
         pytest.skip(f"Font file not found: {font_file}")
 
     args = list(extra_args or []) + [font_file]
+    have_freetype = os.getenv("HAVE_FREETYPE", "1") != "0"
+
+    fctest.with_fontations = have_freetype
+    for ret_fontations, stdout_fontations, stderr_fontations in fctest.run_query(args):
+        if ret_code_behavior == RetCodeBehavior.MUST_BE_ZERO:
+            assert ret_fontations == 0, stderr_fontations
+        result_fontations = stdout_fontations.strip().splitlines()
+
+    if not have_freetype:
+        return result_fontations
+
     fctest.with_fontations = False
     for ret_ft, stdout_ft, stderr_ft in fctest.run_query(args):
         if ret_code_behavior == RetCodeBehavior.MUST_BE_ZERO:
             assert ret_ft == 0, stderr_ft
         result_freetype = stdout_ft.strip().splitlines()
-    fctest.with_fontations = True
-    for ret_fontations, stdout_fontations, stderr_fontations in fctest.run_query(args):
-        if ret_code_behavior == RetCodeBehavior.MUST_BE_ZERO:
-            assert ret_fontations == 0, stderr_fontations
-        result_fontations = stdout_fontations.strip().splitlines()
 
     if ret_code_behavior == RetCodeBehavior.MUST_MATCH:
         assert ret_ft == ret_fontations, (

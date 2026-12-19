@@ -26,6 +26,8 @@
 
 #include "fcftint.h"
 
+#if ENABLE_FREETYPE
+
 #include <fcntl.h>
 #include <ft2build.h>
 #include <stdio.h>
@@ -3001,6 +3003,56 @@ FcFontHasHint (FT_Face face)
            FindTable (face, TTAG_cvt, NULL) ||
            (FindTable (face, TTAG_prep, &size) && size > 7);
 }
+
+#else /* !ENABLE_FREETYPE */
+
+FcPattern *
+FcFreeTypeQueryFace (const FT_Face  face FC_UNUSED,
+                     const FcChar8 *file FC_UNUSED,
+                     unsigned int   id FC_UNUSED,
+                     FcBlanks      *blanks FC_UNUSED)
+{
+    return NULL;
+}
+
+FcPattern *
+FcFreeTypeQuery (const FcChar8 *file,
+                 unsigned int   id,
+                 FcBlanks      *blanks FC_UNUSED,
+                 int           *count)
+{
+    return FcIndexerQuery (file, id, count);
+}
+
+unsigned int
+FcFreeTypeQueryAll (const FcChar8 *file,
+                    unsigned int   id,
+                    FcBlanks      *blanks FC_UNUSED,
+                    int           *count,
+                    FcFontSet     *set)
+{
+    return FcIndexerQueryAll (file, id, count, set);
+}
+
+FT_UInt
+FcFreeTypeCharIndex (FT_Face face FC_UNUSED, FcChar32 ucs4 FC_UNUSED)
+{
+    return 0;
+}
+
+FcCharSet *
+FcFreeTypeCharSet (FT_Face face FC_UNUSED, FcBlanks *blanks FC_UNUSED)
+{
+    return NULL;
+}
+
+FcCharSet *
+FcFreeTypeCharSetAndSpacing (FT_Face face FC_UNUSED, FcBlanks *blanks FC_UNUSED, int *spacing FC_UNUSED)
+{
+    return NULL;
+}
+
+#endif /* ENABLE_FREETYPE */
 
 #define __fcfreetype__
 #include "fcaliastail.h"

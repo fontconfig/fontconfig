@@ -23,6 +23,8 @@ option('xml-backend', type: 'combo', choices: ['auto', 'expat', 'libxml2'], valu
   description: 'Select xml backend to read config')
 option('fontations', type: 'feature', value: 'disabled',
   description: 'Use Fontations (https://github.com/googlefonts/fontations) for indexing.')
+option('freetype', type: 'feature', value: 'enabled',
+  description: 'Build with FreeType support. If disabled, FreeType-specific APIs (fcfreetype.h) are omitted and Fontations must be enabled.')
 option('woff', type: 'feature', value: 'auto',
   description: 'Use zlib for WOFF decoding support in Fontations.')
 option('woff2', type: 'feature', value: 'auto',

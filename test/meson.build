@@ -122,7 +122,7 @@ if host_machine.system() != 'windows'
 endif
 
 # FcFreeTypeQuery is only available with the FreeType backend
-if not get_option('fontations').enabled()
+if freetype_dep.found()
   tests += [
     ['test-foundry.c', {'dependencies': freetype_dep, 'c_args': ['-DFONTFILE="@0@"'.format(join_paths(meson.current_source_dir(), 'no_family_name.ttf'))]}],
     ['test-spacing.c', {'include_directories': include_directories('../src'), 'dependencies': freetype_dep}],
@@ -214,6 +214,7 @@ if pytest.found()
       ),
       'FC_CACHE_VERSION=@0@'.format(cacheversion),
       'FC_CACHE_SNAP_VERSION=@0@'.format(cachesnapversion),
+      'HAVE_FREETYPE=@0@'.format(freetype_dep.found().to_int()),
       'HAVE_ZLIB=@0@'.format(conf.get('HAVE_ZLIB', 0)),
       'HAVE_LIBWOFF2DEC=@0@'.format(conf.get('HAVE_LIBWOFF2DEC', 0)),
     ],
