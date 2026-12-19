@@ -44,17 +44,36 @@ variables:
 # Note: these tags have no meaning and are not tied to a particular
 # fontconfig version
 {% for distro in distributions|unique(attribute="name") %}
+  {% if distro.name == 'fedora' %}
+  {{"%-15s"| format(distro.name.upper() + '_TAG:')}}'{{distro.tag}}-{{
+    (ci_fairy.hashfiles('.gitlab-ci/config.yml',
+                        '.gitlab-ci/fedora-install.sh',
+                        '.gitlab-ci/fetch-testfonts.sh',
+                        'build-aux/fetch-testfonts.py',
+                        'build-aux/fetch-type1-testfonts.py',
+                        'build-aux/fetch-bitmap-testfonts.py'))[0:12]
+  }}'
+  {% else %}
   {{"%-15s"| format(distro.name.upper() + '_TAG:')}}'{{distro.tag}}-{{
     (ci_fairy.hashfiles('.gitlab-ci/config.yml',
                         '.gitlab-ci/' + distro.name + '-install.sh',
                         'build-aux/fetch-testfonts.py',
                         'build-aux/fetch-type1-testfonts.py'))[0:12]
   }}'
+  {% endif %}
 {% endfor %}
+  FEDORA_NO_FREETYPE_TAG: '2026-12-19.0-{{
+    (ci_fairy.hashfiles('.gitlab-ci/config.yml',
+                        '.gitlab-ci/fetch-testfonts.sh',
+                        'build-aux/fetch-testfonts.py',
+                        'build-aux/fetch-type1-testfonts.py',
+                        'build-aux/fetch-bitmap-testfonts.py'))[0:12]
+  }}'
 
 {% for distro in distributions|unique(attribute="name") %}
   {{"%-15s"| format(distro.name.upper() + '_EXEC:')}}'bash .gitlab-ci/{{distro.name}}-install.sh'
 {% endfor %}
+  FEDORA_NO_FREETYPE_EXEC: 'bash .gitlab-ci/fetch-testfonts.sh'
 
 #######################################
 #                                     #
@@ -180,6 +199,18 @@ lint-changelog-trailer:
 {% endfor %}
 {% endfor %}
 
+{% set no_freetype_excluded = ['freetype-devel', 'docbook-utils', 'wkhtmltopdf', 'clang-tools-extra', 'git-clang-format', 'libasan', 'libtsan', 'libubsan', 'libabigail'] %}
+fedora:rawhide-no-freetype@container-prep:
+  extends: .fdo.container-build@fedora
+  stage: prep
+  variables:
+    GIT_STRATEGY: none
+    FDO_DISTRIBUTION_VERSION: 'rawhide'
+    FDO_REPO_SUFFIX: 'fedora/rawhide-no-freetype'
+    FDO_DISTRIBUTION_PACKAGES: '{{ (packages.fedora.needed | reject("in", no_freetype_excluded) | list + ["cpio", "rpm"]) | join(" ") }}'
+    FDO_DISTRIBUTION_TAG: $FEDORA_NO_FREETYPE_TAG
+    FDO_DISTRIBUTION_EXEC: $FEDORA_NO_FREETYPE_EXEC
+
 #######################################
 #                                     #
 #        container clean stage        #
@@ -226,6 +257,16 @@ lint-changelog-trailer:
 
 {% endfor %}
 {% endfor %}
+
+fedora:rawhide-no-freetype@container-clean:
+  extends:
+    - .container-clean
+  variables:
+    GIT_STRATEGY: none
+    CURRENT_CONTAINER_IMAGE: $CI_REGISTRY_IMAGE/fedora/rawhide-no-freetype:$FEDORA_NO_FREETYPE_TAG
+    FDO_DISTRIBUTION_NAME: fedora
+    FDO_DISTRIBUTION_VERSION: 'rawhide-no-freetype'
+    FDO_DISTRIBUTION_TAG: $FEDORA_NO_FREETYPE_TAG
 
 #######################################
 #                                     #
@@ -442,6 +483,36 @@ build-meson shared libxml2 fontations:
   needs:
     - fedora:rawhide@container-prep
 
+.build-no-freetype@template:
+  stage: test
+  extends:
+    - .build@template
+    - .fdo.suffixed-image@fedora
+    - .fc_artifacts
+  variables:
+    FC_DISTRO_NAME: fedora
+    FDO_REPO_SUFFIX: 'fedora/rawhide-no-freetype'
+    FDO_DISTRIBUTION_TAG: $FEDORA_NO_FREETYPE_TAG
+    FC_BUILDSYS: meson
+    FC_XML_BACKEND: libxml2
+    FC_BUILD_ENABLED: fontations woff woff2
+    FC_BUILD_DISABLED: freetype
+    FC_TEST_EXEC: meson-install-no-freetype
+  needs:
+    - fedora:rawhide-no-freetype@container-prep
+
+build-meson shared libxml2 fontations no-freetype:
+  extends:
+    - .build-no-freetype@template
+  variables:
+    FC_BUILD_TYPE: shared
+
+build-meson static libxml2 fontations no-freetype:
+  extends:
+    - .build-no-freetype@template
+  variables:
+    FC_BUILD_TYPE: static
+
 
 .test_hook@template:
   script:
@@ -577,6 +648,14 @@ apicheck-fontations:
   needs:
     - fedora:rawhide@container-prep
     - build-meson shared libxml2 fontations
+
+
+apicheck-fontations-no-freetype:
+  extends:
+    - .apicheck@template
+  needs:
+    - fedora:rawhide@container-prep
+    - build-meson shared libxml2 fontations no-freetype
 
 
 #######################################

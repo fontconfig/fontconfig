@@ -29,5 +29,4 @@ ln -sf android-ndk-r28 ndk
 rm android-ndk-r28-linux.zip
 popd
 
-python3 build-aux/fetch-testfonts.py --target-dir /testfonts
-python3 build-aux/fetch-type1-testfonts.py --target-dir /type1testfonts
+bash .gitlab-ci/fetch-testfonts.sh

@@ -48,14 +48,16 @@ variables:
 # Note: these tags have no meaning and are not tied to a particular
 # fontconfig version
   ALPINE_TAG:    '2026-09-23.0-9d65f16f3671'
-  FEDORA_TAG:    '2026-09-23.0-155564755640'
+  FEDORA_TAG:    '2026-09-23.0-9d834e8285ac'
   FREEBSD_TAG:   '2026-09-23.0-231b7e3c9902'
   MSYS2_TAG:     '2026-09-23.0-2c3339bc0802'
+  FEDORA_NO_FREETYPE_TAG: '2026-12-19.0-64e9ad0b846f'
 
   ALPINE_EXEC:   'bash .gitlab-ci/alpine-install.sh'
   FEDORA_EXEC:   'bash .gitlab-ci/fedora-install.sh'
   FREEBSD_EXEC:  'bash .gitlab-ci/freebsd-install.sh'
   MSYS2_EXEC:    'bash .gitlab-ci/msys2-install.sh'
+  FEDORA_NO_FREETYPE_EXEC: 'bash .gitlab-ci/fetch-testfonts.sh'
 
 #######################################
 #                                     #
@@ -219,6 +221,17 @@ msys2:latest@container-prep:
     FDO_DISTRIBUTION_TAG: $MSYS2_TAG
     FDO_DISTRIBUTION_EXEC: $MSYS2_EXEC
 
+fedora:rawhide-no-freetype@container-prep:
+  extends: .fdo.container-build@fedora
+  stage: prep
+  variables:
+    GIT_STRATEGY: none
+    FDO_DISTRIBUTION_VERSION: 'rawhide'
+    FDO_REPO_SUFFIX: 'fedora/rawhide-no-freetype'
+    FDO_DISTRIBUTION_PACKAGES: '@buildsys-build clang-devel curl gettext gettext-devel gperf expat-devel libxml2-devel json-c-devel git bubblewrap ninja-build wget python3-pip rust cargo bindgen-cli woff2 woff2-devel woff2-tools sfnt2woff-zopfli zlib-devel cpio rpm'
+    FDO_DISTRIBUTION_TAG: $FEDORA_NO_FREETYPE_TAG
+    FDO_DISTRIBUTION_EXEC: $FEDORA_NO_FREETYPE_EXEC
+
 #######################################
 #                                     #
 #        container clean stage        #
@@ -306,6 +319,16 @@ msys2:latest@container-clean:
     FDO_DISTRIBUTION_VERSION: 'latest'
     FDO_DISTRIBUTION_TAG: $MSYS2_TAG
 
+
+fedora:rawhide-no-freetype@container-clean:
+  extends:
+    - .container-clean
+  variables:
+    GIT_STRATEGY: none
+    CURRENT_CONTAINER_IMAGE: $CI_REGISTRY_IMAGE/fedora/rawhide-no-freetype:$FEDORA_NO_FREETYPE_TAG
+    FDO_DISTRIBUTION_NAME: fedora
+    FDO_DISTRIBUTION_VERSION: 'rawhide-no-freetype'
+    FDO_DISTRIBUTION_TAG: $FEDORA_NO_FREETYPE_TAG
 
 #######################################
 #                                     #
@@ -552,6 +575,36 @@ build-meson shared libxml2 fontations:
   needs:
     - fedora:rawhide@container-prep
 
+.build-no-freetype@template:
+  stage: test
+  extends:
+    - .build@template
+    - .fdo.suffixed-image@fedora
+    - .fc_artifacts
+  variables:
+    FC_DISTRO_NAME: fedora
+    FDO_REPO_SUFFIX: 'fedora/rawhide-no-freetype'
+    FDO_DISTRIBUTION_TAG: $FEDORA_NO_FREETYPE_TAG
+    FC_BUILDSYS: meson
+    FC_XML_BACKEND: libxml2
+    FC_BUILD_ENABLED: fontations woff woff2
+    FC_BUILD_DISABLED: freetype
+    FC_TEST_EXEC: meson-install-no-freetype
+  needs:
+    - fedora:rawhide-no-freetype@container-prep
+
+build-meson shared libxml2 fontations no-freetype:
+  extends:
+    - .build-no-freetype@template
+  variables:
+    FC_BUILD_TYPE: shared
+
+build-meson static libxml2 fontations no-freetype:
+  extends:
+    - .build-no-freetype@template
+  variables:
+    FC_BUILD_TYPE: static
+
 
 .test_hook@template:
   script:
@@ -723,6 +776,14 @@ apicheck-fontations:
   needs:
     - fedora:rawhide@container-prep
     - build-meson shared libxml2 fontations
+
+
+apicheck-fontations-no-freetype:
+  extends:
+    - .apicheck@template
+  needs:
+    - fedora:rawhide@container-prep
+    - build-meson shared libxml2 fontations no-freetype
 
 
 #######################################
