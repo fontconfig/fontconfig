@@ -58,7 +58,9 @@ class CharSet:
         if leaf_num in self.leaves:
             leaf = self.leaves[leaf_num]
             leaf[(ucs4 & 0xff) >> 5] &= ~(1 << (ucs4 & 0x1f))
-            # We don't bother removing the leaf if it's empty */
+            # FcCharSetIsSubset treats each page in a language as required.
+            if not any(leaf):
+                del self.leaves[leaf_num]
             #print('{:08x} [{:04x}] --> {}'.format(ucs4, ucs4>>8, leaf))
 
     def equals(self, other_cs):

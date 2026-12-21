@@ -80,6 +80,7 @@ tests = [
   ['test-versioned-conf.c'],
   ['test-issue77.c'],
   ['test-charset-merge.c'],
+  ['test-lang-coverage.c', {'c_args': ['-DFONTFILE="@0@"'.format(join_paths(meson.current_source_dir(), '4x6.pcf'))]}],
 ]
 tests_build_only = [
   ['test-gen-testcache.c', {'include_directories': include_directories('../src'), 'dependencies': libintl_dep}],
