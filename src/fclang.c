@@ -97,7 +97,7 @@ FcLangSetFromCharSet (const FcCharSet *charset,
                       const FcChar8   *exclusiveLang)
 {
     int              i, j;
-    FcChar32         missing;
+    FcBool           supported;
     const FcCharSet *exclusiveCharset = 0;
     FcLangSet       *ls;
 
@@ -133,8 +133,9 @@ FcLangSetFromCharSet (const FcCharSet *charset,
 		    FcCharSetLeaf (exclusiveCharset, j))
 		    continue;
 	}
-	missing = FcCharSetSubtractCount (&fcLangCharSets[i].charset, charset);
 	if (FcDebug() & FC_DBG_SCANV) {
+	    FcChar32 missing = FcCharSetSubtractCount (&fcLangCharSets[i].charset, charset);
+
 	    if (missing && missing < 10) {
 		FcCharSet *missed = FcCharSetSubtract (&fcLangCharSets[i].charset,
 		                                       charset);
@@ -159,8 +160,10 @@ FcLangSetFromCharSet (const FcCharSet *charset,
 		FcCharSetDestroy (missed);
 	    } else
 		printf ("%s(%u) ", fcLangCharSets[i].lang, missing);
-	}
-	if (!missing)
+	    supported = missing == 0;
+	} else
+	    supported = FcCharSetIsSubset (&fcLangCharSets[i].charset, charset);
+	if (supported)
 	    FcLangSetBitSet (ls, i);
     }
 
