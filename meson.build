@@ -692,7 +692,12 @@ if get_option('default_library') == 'both'
 elif get_option('default_library') == 'static'
   libfontconfig_internal = libfontconfig
 else
-  libfontconfig_internal = static_library('fontconfig',
+  # Build the internal static library under a distinct name. On AIX (and IBM i)
+  # a shared library is archived into 'libfontconfig.a', which would collide
+  # with a static library named 'fontconfig' ("Multiple producers for Ninja
+  # target libfontconfig.a"). Using a separate name keeps the default shared
+  # build working there without requiring -Ddefault_library=both.
+  libfontconfig_internal = static_library('fontconfig_internal',
     lib_fontconfig_sources,
     kwargs: lib_fontconfig_kwargs)
 endif
