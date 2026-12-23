@@ -5,9 +5,22 @@ set -o pipefail
 
 cihomedir=$(dirname "$0")
 basedir=$(realpath "$cihomedir/..")
-newbuilddir=${1-$(realpath "$basedir/build")}
-if [ $# -gt 0 ]; then
+
+if [ "${1:-}" = "--compare" ]; then
     shift
+    if [ $# -lt 2 ]; then
+        echo "Usage: $0 --compare <oldbuilddir> <newbuilddir> [abidiff-args...]"
+        exit 1
+    fi
+    oldbuilddir="$1"
+    newbuilddir="$2"
+    shift 2
+else
+    oldbuilddir=""
+    newbuilddir=${1-$(realpath "$basedir/build")}
+    if [ $# -gt 0 ]; then
+        shift
+    fi
 fi
 basebuilddir=$(realpath "$basedir/.build.base")
 
@@ -42,6 +55,15 @@ trap clean_exit INT TERM ABRT EXIT
 if [ ! "$(command -v abidiff)" ]; then
     echo "No abidiff installed."
     exit 1
+fi
+
+if [ -n "$oldbuilddir" ]; then
+    copyresult "$oldbuilddir" "old"
+    copyresult "$newbuilddir" "new"
+    cp -L "$oldbuilddir/libfontconfig-old.so" "$newbuilddir"
+
+    abidiff --no-added-syms --suppressions "$cihomedir/.abidiff" "$@" "$newbuilddir/libfontconfig-old.so" "$newbuilddir/libfontconfig-new.so" | python3 ./.gitlab-ci/abidiff2xml.py -o "$newbuilddir/abidiff.xml" -
+    exit 0
 fi
 
 # assume that the targeted build directory is up-to-date.

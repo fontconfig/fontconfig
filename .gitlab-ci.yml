@@ -741,6 +741,37 @@ abicheck-fontations:
     - build-meson shared libxml2 fontations
 
 
+abicheck-freetype-vs-fontations:
+  extends:
+    - .abicheck@template
+  variables:
+    GIT_DEPTH: 1
+  script:
+    - |
+      pip install junit_xml
+      ft_dir=""
+      no_ft_dir=""
+      for d in "$(pwd)"/build-fontconfig-*; do
+        if [ ! -f "$d/libfontconfig.so" ]; then
+          continue
+        fi
+        if readelf -d "$d/libfontconfig.so" | grep -qi freetype; then
+          ft_dir="$d"
+        else
+          no_ft_dir="$d"
+        fi
+      done
+      if [ -z "$ft_dir" ] || [ -z "$no_ft_dir" ]; then
+        echo "Expected both FreeType and FreeType-less build artifacts (ft_dir='$ft_dir', no_ft_dir='$no_ft_dir')"
+        exit 1
+      fi
+      sh .gitlab-ci/abicheck.sh --compare "$ft_dir" "$no_ft_dir"
+  needs:
+    - fedora:rawhide@container-prep
+    - build-meson shared libxml2
+    - build-meson shared libxml2 fontations no-freetype
+
+
 .apicheck@template:
   stage: test
   extends:
