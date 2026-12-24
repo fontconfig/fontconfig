@@ -63,7 +63,10 @@ use pattern_bindings::{
     fc_wrapper::{FcLangSetWrapper, FcPatternWrapper},
     FcPatternBuilder, PatternElement,
 };
-use skrifa::MetadataProvider;
+use skrifa::{
+    bitmap::{BitmapFormat, BitmapStrikes},
+    MetadataProvider,
+};
 use std::str::FromStr;
 
 use read_fonts::{FileRef, FontRef, TableProvider};
@@ -387,6 +390,20 @@ fn add_font_file_name(pattern: &mut FcPatternBuilder, font_file: &Path) {
     }
 }
 
+/// Returns true for fonts with EBDT bitmap strikes in which `.notdef` is the
+/// only glyph with an outline, such as Wine's bitmap fonts. FreeType does not
+/// treat these as scalable either, see tt_check_single_notdef() in ttobjs.c.
+fn is_bitmap_only_glyf(font: &FontRef) -> bool {
+    if BitmapStrikes::new(font).format() != Some(BitmapFormat::Ebdt) {
+        return false;
+    }
+    let Ok(loca) = font.loca(None) else {
+        return false;
+    };
+    let mut outlines = (0..loca.len()).filter(|&i| loca.get_raw(i) != loca.get_raw(i + 1));
+    outlines.next() == Some(0) && outlines.next().is_none()
+}
+
 fn build_patterns_for_font(
     font: &FontRef,
     font_file: &Path,
@@ -423,7 +440,7 @@ fn build_patterns_for_font(
     }
 
     // Color and Outlines
-    let has_outlines = has_glyf | has_cff;
+    let has_outlines = (has_glyf && !is_bitmap_only_glyf(font)) | has_cff;
 
     pattern.append_element(PatternElement::new(
         FC_OUTLINE_OBJECT as i32,
@@ -525,7 +542,7 @@ fn build_patterns_for_font(
         version.into(),
     ));
 
-    add_pixel_size(&mut pattern, font);
+    add_pixel_size(&mut pattern, font, has_outlines);
 
     pattern.append_element(PatternElement::new(FC_ORDER_OBJECT as i32, 0.into()));
 

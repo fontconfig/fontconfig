@@ -79,6 +79,14 @@ def test_fontations_freetype_fcquery_equal_broken_fonts(fctest, font_file):
     compare_fontations_freetype(fctest, font_file, RetCodeBehavior.MUST_MATCH)
 
 
+def test_fontations_freetype_fcquery_equal_bitmap_only_truetype(fctest):
+    # Has EBDT bitmaps, and .notdef is the only glyph with an outline.
+    font_file = str(Path(fctest.srcdir) / "test" / "bitmap_only.ttf")
+    result = compare_fontations_freetype(
+        fctest, font_file, RetCodeBehavior.MUST_BE_ZERO)
+    assert "\tscalable: False(s)" in result
+
+
 type1_fonts = FcType1TestFont().fonts
 @pytest.mark.parametrize(
     "font_file",
