@@ -22,11 +22,7 @@
 
 #include "fcint.h"
 
-#if ENABLE_FREETYPE
 #include "fcftint.h"
-#else
-typedef struct FT_FaceRec_* FT_Face;
-#endif
 
 /* Objects MT-safe for readonly access. */
 
@@ -312,7 +308,7 @@ FcValueHash (const FcValue *v)
 	return FcStringHash ((const FcChar8 *)((FT_Face)v->u.f)->family_name) ^
 	       FcStringHash ((const FcChar8 *)((FT_Face)v->u.f)->style_name);
 #else
-    return 0;
+	return (FcChar32)(uintptr_t)v->u.f;
 #endif
     case FcTypeLangSet:
 	return FcLangSetHash (FcValueLangSet (v));
@@ -878,15 +874,11 @@ FcPatternAddCharSet (FcPattern *p, const char *object, const FcCharSet *c)
 FcBool
 FcPatternAddFTFace (FcPattern *p, const char *object, const FT_Face f)
 {
-#if ENABLE_FREETYPE
     FcValue v;
 
     v.type = FcTypeFTFace;
     v.u.f = (void *)f;
     return FcPatternAdd (p, object, v, FcTrue);
-#else
-    return FcFalse;
-#endif
 }
 
 FcBool
@@ -1100,7 +1092,6 @@ FcPatternObjectGetCharSet (const FcPattern *p, FcObject object, int id, FcCharSe
 FcResult
 FcPatternGetFTFace (const FcPattern *p, const char *object, int id, FT_Face *f)
 {
-#if ENABLE_FREETYPE
     FcValue  v;
     FcResult r;
 
@@ -1111,9 +1102,6 @@ FcPatternGetFTFace (const FcPattern *p, const char *object, int id, FT_Face *f)
 	return FcResultTypeMismatch;
     *f = (FT_Face)v.u.f;
     return FcResultMatch;
-#else
-    return FcResultNoMatch;
-#endif
 }
 
 FcResult
@@ -1593,7 +1581,5 @@ FcValueListSerialize (FcSerialize *serialize, const FcValueList *vl)
 
 #define __fcpat__
 #include "fcaliastail.h"
-#if ENABLE_FREETYPE
 #include "fcftaliastail.h"
-#endif
 #undef __fcpat__

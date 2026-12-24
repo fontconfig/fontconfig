@@ -54,8 +54,11 @@ fc_sources = files(
   'fcstr.c',
   'fcweight.c',
   'fcxml.c',
-  'ftglue.c',
 )
+
+if freetype_dep.found()
+  fc_sources += files('ftglue.c')
+endif
 
 
 
