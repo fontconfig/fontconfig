@@ -447,6 +447,25 @@ FcConfigAddCache (FcConfig *config, FcCache *cache,
 	    FcPattern *font = FcFontSetFont (fs, i);
 	    FcChar8   *font_file;
 	    FcChar8   *relocated_font_file = NULL;
+	    FcChar8   *font_family;
+	    FcCharSet *font_charset;
+
+	    /*
+	     * Skip decode-failed stubs: a cached entry that has neither a
+	     * family name nor a charset was never successfully scanned (both
+	     * the FreeType and the Fontations indexer always record a charset
+	     * on success). Trusting such an entry lets a writer that could not
+	     * decode a font format (e.g. WOFF2 without brotli) poison
+	     * generic-family matches: a pattern with no family and no charset
+	     * skips every scoring path in FcCompare() and therefore wins as the
+	     * best match for sans-serif/serif/monospace. (#493, #573)
+	     */
+	    if (FcPatternObjectGetString (font, FC_FAMILY_OBJECT, 0, &font_family) != FcResultMatch &&
+	        FcPatternObjectGetCharSet (font, FC_CHARSET_OBJECT, 0, &font_charset) != FcResultMatch) {
+		if (FcDebug () & FC_DBG_CACHE)
+		    printf ("Skipping cache entry without family and charset\n");
+		continue;
+	    }
 
 	    if (FcPatternObjectGetString (font, FC_FILE_OBJECT,
 	                                  0, &font_file) == FcResultMatch) {
