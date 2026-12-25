@@ -51,10 +51,10 @@ use fontconfig_bindings::{
     FC_WIDTH_SEMIEXPANDED, FC_WIDTH_ULTRACONDENSED, FC_WIDTH_ULTRAEXPANDED,
 };
 
-pub fn add_pixel_size(pattern: &mut FcPatternBuilder, font: &FontRef) {
+pub fn add_pixel_size(pattern: &mut FcPatternBuilder, font: &FontRef, has_outlines: bool) {
     let strikes = BitmapStrikes::new(font);
 
-    if let Some(BitmapFormat::Ebdt) = strikes.format() {
+    if has_outlines && strikes.format() == Some(BitmapFormat::Ebdt) {
         return;
     }
 
