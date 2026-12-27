@@ -125,7 +125,7 @@ if [ $version != $last ]; then
 
 	echo $version_note
 	echo
-	git log --no-merges --pretty=short $last.. | git shortlog | cat
+	git log --no-merges --cherry-pick --right-only --pretty=short $last.. | git shortlog | cat
 
 	#
 	# previous changelogs
