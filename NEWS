@@ -1,11 +1,146 @@
                               Fontconfig
              Font configuration and customization library
-                            Version 2.18.3
-                              2026-08-06
+                             Version 2.19
+                              2026-12-27
 
 
 Check INSTALL for compilation and installation instructions.
 Report bugs to https://gitlab.freedesktop.org/fontconfig/fontconfig/issues/new.
+
+2.19
+
+Akira TAGOH (44):
+      Fix Y2038 overflow in cache mtime by using pad2 as upper 32 bits
+      Fix "Build target preprocessor_0 has no sources" warning
+      ci: Add linter for changelog trailer
+      Refactor FcConfigCreate/Destroy()
+      Add FcConfigGetAppFonts() to query application fonts
+      Preserve application fonts across reinitialization
+      Add tests for application fonts query and reinitialization
+      Add multithreaded cache stress test and pattern-access benchmark
+      ci: Add the thread sanitizer job
+      Fix data race on lazy-init statics in FcCacheIsNewVersion
+      ci: workaround the hangup and warning on MSYS2
+      Drop autotools build support
+      Add 'since' attribute to skip config rules by fontconfig version
+      ci: Fix a typo
+      Fix parallel-build race on generated fcalias.h and fcftalias.h
+      ci: create CACHEDIR.TAG on build related directories to exclude them from the backup target
+      test: synchronize thread start in test-pthread
+      test: add self-asserting regression test for concurrent config init
+      ci: enable test-hooks so the config-init regression test runs
+      ci: Fix subproject build error on CI
+      ci: fix lint-changelog-trailer false pass on fork MRs
+      fc-case: Update CaseFolding.txt to Unicode 18
+      fc-lang: Revert jv, so, su, and tl orth to Latin
+      fc-lang: Revert mni.orth to Devanagari
+      Read caches written by older fontconfig versions
+      test: target the cachemincompat boundary in cross-version cache tests
+      Detect monospace grid fonts the advance heuristic missed
+      fccache: Do not overwrite valid caches when creating compat symlinks
+      fonts.conf: Drop non-XDG fonts and cache directories
+      ci: hold pytest version to 9.1.1
+      Fix deprecation warning for XML_GetCurrentLineNumber
+      Add portal indexer APIs
+      NEWS: record the 2.18.4 release
+      ci: fix abicheck ABI baseline for fork pipelines
+      ci: install a font in the alpine image
+      ci: drop MINGW64 image from MSYS2
+      Use PRIu64 macro instead
+      test: add opt-in font environment for C tests
+      test: run use_test_fonts tests only when tests-external-fonts is enabled
+      test: Fix a typo
+      Stop spacing detection early for proportional fonts
+      Canonicalize serialized values in FcValueListEqual
+      meson: Avoid libfontconfig.a target name clash on AIX
+      Refuse font stubs without family and charset when loading caches
+
+Benjamin Gilbert (1):
+      meson: override fontconfig dependency for parent project
+
+Caolán McNamara (2):
+      Fix integer overflow in FcSpacingClassify with huge advances
+      Stop the cmap walks at the end of Unicode
+
+Chi-Iroh (1):
+      Generate an export file on AIX and IBM i
+
+Dominik Roettsches (14):
+      Restrict exported symbols to public Fc* API and add Fontations ABI/API CI
+      [Fontations] Manage pattern lifetime with FcPatternWrapper
+      [Fontations] Handle id and count for OpenType in FcFontationsQueryAll
+      [Fontations] Handle id and count for Type 1 fonts
+      [Fontations] Handle id and count for PCF bitmap fonts
+      [Fontations] Handle id and count for BDF bitmap fonts
+      [Fontations] Handle id and count for Windows FNT/FON fonts
+      fc-validate: Use FcIndexerQueryAll instead of FreeType directly
+      fc-fontations: Roll Fontations crates
+      fc-query,fc-scan: Drop unused direct FreeType dependency
+      Add -Dfreetype build option to build without FreeType
+      ci: Restrict distro-stage jobs to container-prep artifacts
+      ci: Add FreeType-less Fedora Linux container and test jobs
+      ci: Add abicheck-freetype-vs-fontations job comparing FT and non-FT ABI
+
+Dominik Röttsches (27):
+      Race FcConfigAppFontAddFile, FcFontSort
+      Add FcRwLock for POSIX
+      Add Windows SRWLOCK implementation for FcRwLock
+      Synchronize font set access with FcRwLock
+      Race FcConfigAppFontAddFile with FcFontMatch, FcFontList
+      Race FcConfigAppFontClear with reader threads
+      Reduce iterations and yield in multithreaded race tests
+      fc-fontations: Roll Fontations crates to support Type 1
+      fc-fontations: Add ZapfDingbats glyph name mapping
+      fc-fontations: Factor out style constants, helpers, and notice foundries
+      fc-fontations: Add PostScript header parsing helpers
+      fc-fontations: Implement Type 1 font metadata extraction
+      test: Add FreeType equivalence test for Type 1 fonts
+      test: Download and test complex Type 1 fonts from Fedora packages
+      ci: Download complex Type 1 test fonts during container image preparation
+      meson: Add optional dependency on libwoff2dec
+      [Fontations] Decode WOFF2 fonts to extract full metadata
+      test: Encode test fonts to WOFF2 and test metadata equivalence
+      ci: Increase FreeBSD VM image size to 8G and disable pip cache
+      meson: Add optional dependency on zlib for WOFF support
+      [Fontations] Decode WOFF fonts to extract full metadata
+      test: Encode test fonts to WOFF and test metadata equivalence
+      ci,test: Use sfnt2woff-zopfli for WOFF test font encoding when available
+      fc-fontations: Implement PCF bitmap font parser
+      fc-fontations: Implement BDF bitmap font parser
+      fc-fontations: Implement Windows FNT/FON font parser
+      test: Add bitmap font download and FreeType equivalence tests
+
+Florian "sp1rit"​ (1):
+      fcint: depend on libintl dependency
+
+Jan Alexander Steffens (heftig) (1):
+      Remove extra Segoe UI fonts from system-ui
+
+John Cardullo (2):
+      Store direct pointers in dynamic FcPattern and FcCharSet
+      test: Add regression test for issue 77
+
+JonLuca De Caro (2):
+      Reuse the Fontations file buffer across scans
+      Speed up font-cache rebuilds with the Fontations scanner
+
+Marcel Hamer (2):
+      test: unset SOURCE_DATE_EPOCH for tests depending on the directory mtime
+      Fix FcCacheTimeValid ignoring SOURCE_DATE_EPOCH
+
+Matthias Clasen (5):
+      Make FcSortCompare deterministic for tied scores
+      Add FcSortedFontSet API for incremental font sorting
+      Use float instead of double for sort node scores
+      Precompute comparison plan in FcCompareData
+      Bump the version number to 2.19
+
+Peter Steinberger (1):
+      fclang: (perf) Stop at the first missing character in a language
+
+Thomas Anderson (2):
+      Validate the contents of legacy .uuid files
+      [Fontations] Don't treat bitmap-only TrueType fonts as scalable
 
 2.18.4
 
