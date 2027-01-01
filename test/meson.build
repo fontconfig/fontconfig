@@ -94,6 +94,7 @@ if host_machine.system() != 'windows'
     ['test-issue107.c'], # FIXME: fails on mingw
     ['test-sorted-fontset.c', {'use_test_fonts': true}],
     ['test-issue583.c', {'c_args': ['-DFONTFILE="@0@"'.format(join_paths(meson.current_source_dir(), '4x6.pcf'))]}],
+    ['test-issue587.c', {'dependencies': math_dep}],
     ['test-issue493.c', {'include_directories': include_directories('../src'), 'dependencies': libintl_dep, 'c_args': ['-DFONTFILE="@0@"'.format(join_paths(meson.current_source_dir(), '4x6.pcf'))]}],
   ]
   tests_not_parallel += [
