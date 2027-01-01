@@ -435,6 +435,19 @@ FcObjectToMatcher (FcObject object,
 static inline float
 FcDoubleToScore (double v)
 {
+    /*
+     * The scorer uses a large "no match" sentinel (1e99) that exceeds
+     * FLT_MAX.  Converting such a value to float raises FE_OVERFLOW,
+     * which crashes callers that unmask FP exceptions with SIGFPE
+     * (issue #587).  Clamp to a finite float so the conversion never
+     * overflows; scores are only ever compared element-wise, never
+     * summed, so the clamped sentinel still sorts after every real
+     * score.
+     */
+    if (v > FLT_MAX)
+	return FLT_MAX;
+    if (v < -FLT_MAX)
+	return -FLT_MAX;
     return (float) v;
 }
 
